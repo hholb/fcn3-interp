@@ -132,10 +132,25 @@ def fetch_reference(experiment_name: str) -> None:
 
 def _sun_disagreement(start: np.datetime64, lat, lon) -> float:
     """Largest difference between our Sun and the one the model computes."""
+    from datetime import timezone
+
     from makani.third_party.climt.zenith_angle import cos_zenith_angle
 
-    theirs = cos_zenith_angle([start.astype("datetime64[s]").item()], *np.meshgrid(lon, lat))[0]
+    utc_start = start.astype("datetime64[s]").item().replace(tzinfo=timezone.utc)
+    theirs = cos_zenith_angle([utc_start], *np.meshgrid(lon, lat))[0]
     return float(np.abs(cos_zenith(start, lat, lon) - theirs).max())
+
+
+def _gpu_gb_in_use() -> float:
+    """Memory held on the GPU, read from the device.
+
+    Earth2Studio replaces PyTorch's allocator with a pooled one, which keeps what
+    it has claimed and does not support PyTorch's own peak counters.
+    """
+    import torch
+
+    free, total = torch.cuda.mem_get_info()
+    return (total - free) / 2**30
 
 
 @app.function(image=image, gpu=GPU, volumes=VOLUMES, timeout=HOUR)
@@ -145,7 +160,6 @@ def check_model() -> dict:
     import time
 
     import earth2studio.models.px.fcn3 as fcn3_module
-    import torch
     from earth2studio.models.px import FCN3
 
     package = FCN3.load_default_package()
@@ -158,7 +172,6 @@ def check_model() -> dict:
     control = Run(start, TRUE_SUN, member=0, steps=1, thinning=1)
     first = run_forecast(model, initial_state, control)
 
-    torch.cuda.reset_peak_memory_stats()
     tick = time.perf_counter()
     repeat = run_forecast(model, initial_state, control)
     seconds_per_step = time.perf_counter() - tick
@@ -173,7 +186,7 @@ def check_model() -> dict:
         "auxiliary_latent_channels": int(network.aux_embed_dim),
         "fast_convolutions_available": bool(fcn3_module._cuda_extension_available),
         "seconds_per_step": seconds_per_step,
-        "peak_gpu_gb": torch.cuda.max_memory_allocated() / 2**30,
+        "gpu_gb_in_use": _gpu_gb_in_use(),
         "same_seed_max_t2m_difference_K": largest_t2m_difference(repeat),
         "other_seed_max_t2m_difference_K": largest_t2m_difference(other_member),
         "sun_max_disagreement": _sun_disagreement(start, first.lat.values, first.lon.values),
