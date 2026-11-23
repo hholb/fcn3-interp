@@ -162,6 +162,48 @@ def phase_slope(responses: list[PhaseResponse]) -> float:
     return float(np.sum(applied * observed) / np.sum(applied**2))
 
 
+@dataclass(frozen=True)
+class StateCarriedCycle:
+    share: float
+    """Size of the part of the cycle that stays put, relative to the undisturbed cycle."""
+    lag_hours: float
+    """How far that part lags the undisturbed cycle."""
+    misfit: float
+    """RMS distance between observed and fitted cycles, in undisturbed amplitudes."""
+    rigid_shift_misfit: float
+    """The same for a cycle that simply moves with the Sun."""
+
+
+def _turned_by(hours) -> np.ndarray:
+    return np.exp(1j * _RADIANS_PER_HOUR * np.asarray(hours, dtype=float))
+
+
+def _rms(values: np.ndarray) -> float:
+    return float(np.sqrt(np.mean(np.abs(values) ** 2)))
+
+
+def state_carried_cycle(responses: list[PhaseResponse]) -> StateCarriedCycle:
+    """Split the daily cycle into a part that moves with the Sun and a part that stays put.
+
+    Each shifted cycle is modelled as ``stays + (1 - stays) * moved``. A model
+    that replaces its state with the usual weather for the fake time moves the
+    whole cycle, so nothing stays. A model whose state persists while the Sun
+    heats it keeps the input state's own cycle where it was.
+    """
+    informative = [r for r in responses if r.applied_hours % 24 != 0]
+    observed = np.array(
+        [r.comparison.amplitude_ratio for r in informative]
+    ) * _turned_by([r.comparison.phase_advance_hours for r in informative])
+    moved = _turned_by([r.applied_hours for r in informative])
+    stays = np.sum(np.conj(1 - moved) * (observed - moved)) / np.sum(np.abs(1 - moved) ** 2)
+    return StateCarriedCycle(
+        share=float(abs(stays)),
+        lag_hours=float(-np.angle(stays) / _RADIANS_PER_HOUR),
+        misfit=_rms(observed - (stays + (1 - stays) * moved)),
+        rigid_shift_misfit=_rms(observed - moved),
+    )
+
+
 def agreement_with_observations(
     control_t2m: xr.DataArray,
     era5_t2m: xr.DataArray,

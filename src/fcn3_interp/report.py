@@ -12,6 +12,7 @@ from fcn3_interp.daily_cycle import (
     agreement_with_observations,
     phase_response,
     phase_slope,
+    state_carried_cycle,
 )
 from fcn3_interp.experiment import Experiment, experiment_named, starts_by_date
 from fcn3_interp.response import step_response
@@ -26,6 +27,7 @@ _START_HOURS_FOR_A_CYCLE = 4
 
 
 def _phase_table(responses: list[PhaseResponse]) -> list[str]:
+    stays = state_carried_cycle(responses)
     return [
         "Sun moved ahead (h) | cycle advance (h) | amplitude ratio",
         *(
@@ -35,6 +37,10 @@ def _phase_table(responses: list[PhaseResponse]) -> list[str]:
         ),
         "",
         f"Slope (1 follows the Sun, 0 ignores it): {phase_slope(responses):.2f}",
+        f"Part of the cycle that stays put when the Sun moves: {stays.share:.2f} of it, "
+        f"lagging by {stays.lag_hours:.1f} h",
+        f"  misfit {stays.misfit:.2f}, against {stays.rigid_shift_misfit:.2f} "
+        "for a cycle that simply moves with the Sun",
     ]
 
 

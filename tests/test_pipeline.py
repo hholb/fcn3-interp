@@ -14,11 +14,14 @@ from toy_forecaster import (
 
 from fcn3_interp.daily_cycle import (
     NO_SPIN_UP,
+    CycleComparison,
+    PhaseResponse,
     agreement_with_observations,
     circular_mean_hours,
     fit_daily_cycle,
     phase_response,
     phase_slope,
+    state_carried_cycle,
     wrap_hours,
 )
 from fcn3_interp.experiment import Experiment, runs_from, starts_by_date
@@ -152,6 +155,34 @@ def test_heat_source_does_not_respond_where_both_clocks_keep_it_dark(forecasts):
 def test_clock_read_from_the_sun_responds_even_in_the_dark(forecasts):
     response = step_response(forecasts(relabelled_by_the_sun, SINGLE_STEPS), LAND, "shift+3h")
     assert response.rms_dark_land > 1.0
+
+
+def test_a_cycle_that_moves_rigidly_with_the_sun_leaves_nothing_behind(forecasts):
+    single_steps = forecasts(relabelled_by_the_sun, SINGLE_STEPS)
+    stays = state_carried_cycle(phase_response(single_steps.sel(variable="t2m"), LAND, NO_SPIN_UP))
+    assert stays.share == pytest.approx(0.0, abs=0.05)
+
+
+def test_a_persisting_state_shows_up_as_the_part_of_the_cycle_that_stays():
+    stays_put = 0.4 * np.exp(-1j * 2 * np.pi * 6 / 24)
+    shifts = (-6, -3, 3, 6, 12)
+    cycles = [stays_put + (1 - stays_put) * np.exp(1j * 2 * np.pi * shift / 24) for shift in shifts]
+    responses = [
+        PhaseResponse(
+            clock=f"shift{shift:+d}h",
+            applied_hours=shift,
+            comparison=CycleComparison(
+                phase_advance_hours=float(np.angle(cycle) * 24 / (2 * np.pi)),
+                amplitude_ratio=float(abs(cycle)),
+            ),
+        )
+        for shift, cycle in zip(shifts, cycles)
+    ]
+    stays = state_carried_cycle(responses)
+    assert stays.share == pytest.approx(0.4)
+    assert stays.lag_hours == pytest.approx(6.0)
+    assert stays.misfit == pytest.approx(0.0, abs=1e-9)
+    assert stays.rigid_shift_misfit > 0.3
 
 
 def test_starts_on_the_same_day_are_grouped_together():
