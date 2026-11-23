@@ -27,7 +27,7 @@ uv run modal run modal_app.py::main --experiment smoke
 Download its forecasts:
 
 ```bash
-uv run modal volume get fcn3-sun-intervention-results smoke results/
+uv run modal volume get --force fcn3-sun-intervention-results smoke results/
 ```
 
 Print what it found:
