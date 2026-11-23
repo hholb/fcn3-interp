@@ -1,0 +1,180 @@
+"""Does the daily temperature cycle follow the Sun the model is told about?"""
+
+from dataclasses import dataclass
+
+import numpy as np
+import xarray as xr
+
+from fcn3_interp.sun import ShiftedSun, parse_clock
+
+_HOURS_PER_DAY = 24.0
+_RADIANS_PER_HOUR = 2 * np.pi / _HOURS_PER_DAY
+_ONE_HOUR = np.timedelta64(1, "h")
+
+SPIN_UP = np.timedelta64(24, "h")
+NO_SPIN_UP = np.timedelta64(0, "h")
+MIN_AMPLITUDE_K = 2.0
+
+
+@dataclass(frozen=True)
+class DailyCycle:
+    mean: np.ndarray
+    amplitude: np.ndarray
+    peak_hour: np.ndarray
+    """UTC hour of the daily maximum."""
+
+
+def fit_daily_cycle(hours: np.ndarray, values: np.ndarray) -> DailyCycle:
+    """Least-squares 24 hour harmonic through ``values`` sampled at ``hours``.
+
+    ``values`` has the samples on its first axis; any further axes are fitted
+    independently.
+    """
+    angle = _RADIANS_PER_HOUR * np.asarray(hours, dtype=float)
+    design = np.stack([np.ones_like(angle), np.cos(angle), np.sin(angle)], axis=1)
+    samples = values.reshape(len(angle), -1)
+    mean, cosine, sine = (np.linalg.pinv(design) @ samples).reshape(3, *values.shape[1:])
+    peak_hour = np.mod(np.arctan2(sine, cosine) / _RADIANS_PER_HOUR, _HOURS_PER_DAY)
+    return DailyCycle(mean, np.hypot(cosine, sine), peak_hour)
+
+
+def wrap_hours(hours):
+    """Map an hour difference into [-12, 12)."""
+    return np.mod(np.asarray(hours) + 12.0, _HOURS_PER_DAY) - 12.0
+
+
+def circular_mean_hours(hours, weights) -> float:
+    angle = _RADIANS_PER_HOUR * np.asarray(hours)
+    mean_angle = np.arctan2(np.sum(weights * np.sin(angle)), np.sum(weights * np.cos(angle)))
+    return float(wrap_hours(mean_angle / _RADIANS_PER_HOUR))
+
+
+def area_weights(lat) -> np.ndarray:
+    return np.clip(np.cos(np.deg2rad(np.asarray(lat))), 0.0, None)[:, None]
+
+
+def _settled_samples(
+    t2m: xr.DataArray, midnight: np.datetime64, spin_up: np.timedelta64
+) -> tuple[np.ndarray, np.ndarray]:
+    """Flatten forecasts after spin-up into (UTC hours, [sample, lat, lon])."""
+    if "member" not in t2m.dims:
+        t2m = t2m.expand_dims("member")
+    settled = t2m.sel(lead_time=t2m.lead_time > spin_up).transpose(
+        "start", "member", "lead_time", "lat", "lon"
+    )
+    valid_time = settled.start.values[:, None] + settled.lead_time.values[None, :]
+    hours = (valid_time - midnight) / _ONE_HOUR
+    hours = np.broadcast_to(hours[:, None, :], settled.shape[:3])
+    return hours.reshape(-1), settled.values.reshape(-1, *settled.shape[3:])
+
+
+def _cycle(t2m: xr.DataArray, midnight: np.datetime64, spin_up: np.timedelta64) -> DailyCycle:
+    return fit_daily_cycle(*_settled_samples(t2m, midnight, spin_up))
+
+
+def _by_date(t2m: xr.DataArray):
+    """Group starts on the same day; their staggered hours share one cycle."""
+    dates = t2m.start.values.astype("datetime64[D]")
+    for date in np.unique(dates):
+        yield date, t2m.isel(start=dates == date)
+
+
+def _cycle_weights(control: DailyCycle, land: xr.DataArray) -> np.ndarray:
+    has_cycle = land.values & (control.amplitude > MIN_AMPLITUDE_K)
+    return area_weights(land.lat.values) * has_cycle
+
+
+@dataclass(frozen=True)
+class CycleComparison:
+    phase_advance_hours: float
+    """How much earlier the daily maximum arrives than in the baseline."""
+    amplitude_ratio: float
+
+
+def _compare(cycle: DailyCycle, baseline: DailyCycle, weights: np.ndarray) -> CycleComparison:
+    return CycleComparison(
+        phase_advance_hours=circular_mean_hours(
+            wrap_hours(baseline.peak_hour - cycle.peak_hour), weights
+        ),
+        amplitude_ratio=float(
+            np.sum(weights * cycle.amplitude) / np.sum(weights * baseline.amplitude)
+        ),
+    )
+
+
+def _average(comparisons: list[CycleComparison]) -> CycleComparison:
+    return CycleComparison(
+        phase_advance_hours=circular_mean_hours(
+            [c.phase_advance_hours for c in comparisons], np.ones(len(comparisons))
+        ),
+        amplitude_ratio=float(np.mean([c.amplitude_ratio for c in comparisons])),
+    )
+
+
+@dataclass(frozen=True)
+class PhaseResponse:
+    clock: str
+    applied_hours: int
+    comparison: CycleComparison
+
+
+def phase_response(
+    t2m: xr.DataArray, land: xr.DataArray, spin_up: np.timedelta64 = SPIN_UP
+) -> list[PhaseResponse]:
+    """Shift of the land daily cycle under each Sun clock, relative to the true Sun.
+
+    ``t2m`` is (start, clock, member, lead_time, lat, lon). A model that follows
+    the Sun advances its cycle by the hours the Sun was moved ahead. Single-step
+    forecasts from many start hours have nothing to spin up; pass ``NO_SPIN_UP``.
+    """
+
+    def compare_on(date, forecasts, label) -> CycleComparison:
+        control = _cycle(forecasts.sel(clock="true"), date, spin_up)
+        shifted = _cycle(forecasts.sel(clock=label), date, spin_up)
+        return _compare(shifted, control, _cycle_weights(control, land))
+
+    shifted_labels = [
+        label
+        for label in t2m.clock.values
+        if label != "true" and isinstance(parse_clock(label), ShiftedSun)
+    ]
+    return [
+        PhaseResponse(
+            clock=label,
+            applied_hours=parse_clock(label).hours,
+            comparison=_average(
+                [compare_on(date, forecasts, label) for date, forecasts in _by_date(t2m)]
+            ),
+        )
+        for label in shifted_labels
+    ]
+
+
+def phase_slope(responses: list[PhaseResponse]) -> float:
+    """Phase advance per hour of applied shift: 1 follows the Sun, 0 ignores it.
+
+    Only shifts under 12 hours either way count, since longer ones are ambiguous
+    modulo a day.
+    """
+    usable = [r for r in responses if 0 < abs(r.applied_hours) < 12]
+    applied = np.array([r.applied_hours for r in usable], dtype=float)
+    observed = np.array([r.comparison.phase_advance_hours for r in usable])
+    return float(np.sum(applied * observed) / np.sum(applied**2))
+
+
+def agreement_with_observations(
+    control_t2m: xr.DataArray,
+    era5_t2m: xr.DataArray,
+    land: xr.DataArray,
+    spin_up: np.timedelta64 = SPIN_UP,
+) -> CycleComparison:
+    """How the model's undisturbed daily cycle compares with ERA5."""
+    observed_by_date = dict(_by_date(era5_t2m))
+
+    def compare_on(date, forecasts) -> CycleComparison:
+        observed = _cycle(observed_by_date[date], date, spin_up)
+        return _compare(
+            _cycle(forecasts, date, spin_up), observed, _cycle_weights(observed, land)
+        )
+
+    return _average([compare_on(date, f) for date, f in _by_date(control_t2m)])

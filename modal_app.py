@@ -1,0 +1,196 @@
+"""Run Sun-intervention forecasts on cloud GPUs.
+
+    uv run modal run modal_app.py::check
+    uv run modal run modal_app.py::main --experiment smoke
+"""
+
+from dataclasses import replace
+from pathlib import Path
+
+import modal
+import numpy as np
+
+from fcn3_interp.experiment import Experiment, Run, experiment_named, runs_from, starts_by_date
+from fcn3_interp.rollout import run_forecast
+from fcn3_interp.storage import (
+    reference_dataset,
+    reference_leads,
+    reference_path,
+    run_path,
+    save_reference,
+    save_run,
+)
+from fcn3_interp.sun import TRUE_SUN, cos_zenith
+
+# The commit of Earth2Studio whose FCN3 wrapper this code was written against,
+# with the Makani and torch-harmonics revisions that commit pins.
+EARTH2STUDIO = "git+https://github.com/NVIDIA/earth2studio@0083dc7989b3d5cd33d36e8808e5e60ff4ebf37f"
+MAKANI = "git+https://github.com/NVIDIA/makani.git@b38fcb2799d7dbc146fa60459f3f9823394a8bf1"
+TORCH_HARMONICS = "git+https://github.com/NVIDIA/torch-harmonics.git@a632ca748a12bd9f74dbc1e00653317810991f74"
+
+RESULTS_DIR = "/results"
+CACHE_DIR = "/cache"
+GPU = "H100"
+HOUR = 3600
+
+app = modal.App("fcn3-sun-intervention")
+
+results = modal.Volume.from_name("fcn3-sun-intervention-results", create_if_missing=True)
+downloads = modal.Volume.from_name("earth2studio-cache", create_if_missing=True)
+VOLUMES = {RESULTS_DIR: results, CACHE_DIR: downloads}
+
+# Earth2Studio's lockfile at that commit resolves this PyTorch, built for CUDA 13.
+TORCH = "torch==2.13.0"
+CUDA_BASE = "nvidia/cuda:13.0.3-devel-ubuntu24.04"
+
+image = (
+    modal.Image.from_registry(CUDA_BASE, add_python="3.12")
+    .apt_install("git", "build-essential")
+    .uv_pip_install(TORCH, "numpy", "setuptools", "setuptools-scm", "wheel")
+    # torch-harmonics compiles its convolution kernels against the installed
+    # PyTorch, so it cannot build in an isolated environment. The image builder
+    # has no GPU, so the target architectures (A100, H100) are named explicitly.
+    # The Python that Modal adds was built with clang and would look for it.
+    .env(
+        {
+            "FORCE_CUDA_EXTENSION": "1",
+            "TORCH_CUDA_ARCH_LIST": "8.0;9.0",
+            "CC": "gcc",
+            "CXX": "g++",
+        }
+    )
+    .uv_pip_install(
+        TORCH,
+        f"torch-harmonics @ {TORCH_HARMONICS}",
+        f"earth2studio[fcn3] @ {EARTH2STUDIO}",
+        f"makani @ {MAKANI}",
+        "zarr>=3",
+        extra_options="--no-build-isolation-package torch-harmonics",
+    )
+    .env({"EARTH2STUDIO_CACHE": CACHE_DIR})
+    .add_local_python_source("fcn3_interp")
+)
+
+
+def _load_model():
+    from earth2studio.models.px import FCN3
+
+    return FCN3.load_model(FCN3.load_default_package()).to("cuda")
+
+
+def _era5(time, variable, lead_time=np.array([np.timedelta64(0, "h")]), device="cpu"):
+    from earth2studio.data import ARCO_ERA5, fetch_data
+
+    return fetch_data(
+        ARCO_ERA5(verbose=False),
+        time=np.asarray(time),
+        variable=np.asarray(variable),
+        lead_time=lead_time,
+        device=device,
+    )
+
+
+def _initial_state(model, start: np.datetime64):
+    return _era5([start], model.variables, device="cuda")
+
+
+def _forecast_from(model, experiment: Experiment, start: np.datetime64) -> int:
+    """Run the forecasts from one start that are not stored yet; returns how many."""
+    pending = [
+        (run, path)
+        for run in runs_from(experiment, start)
+        if not (path := run_path(RESULTS_DIR, experiment.name, run)).exists()
+    ]
+    if pending:
+        initial_state = _initial_state(model, start)
+    for run, path in pending:
+        save_run(run_forecast(model, initial_state, run), path)
+        results.commit()
+    return len(pending)
+
+
+@app.function(image=image, gpu=GPU, volumes=VOLUMES, timeout=12 * HOUR)
+def forecast_starts(experiment_name: str, starts: list[str]) -> int:
+    """Run an experiment's forecasts from several start times on one GPU."""
+    experiment = experiment_named(experiment_name)
+    model = _load_model()
+    return sum(_forecast_from(model, experiment, np.datetime64(start)) for start in starts)
+
+
+@app.function(image=image, volumes=VOLUMES, timeout=2 * HOUR)
+def fetch_reference(experiment_name: str) -> None:
+    """Store ERA5 2 m temperature and the land mask the analysis compares against."""
+    experiment = experiment_named(experiment_name)
+    era5_t2m = _era5(experiment.starts, ["t2m"], lead_time=reference_leads(experiment))
+    land_fraction = _era5(experiment.starts[:1], ["lsm"])
+    save_reference(
+        reference_dataset(era5_t2m, land_fraction, experiment.thinning),
+        reference_path(RESULTS_DIR, experiment.name),
+    )
+    results.commit()
+
+
+def _sun_disagreement(start: np.datetime64, lat, lon) -> float:
+    """Largest difference between our Sun and the one the model computes."""
+    from makani.third_party.climt.zenith_angle import cos_zenith_angle
+
+    theirs = cos_zenith_angle([start.astype("datetime64[s]").item()], *np.meshgrid(lon, lat))[0]
+    return float(np.abs(cos_zenith(start, lat, lon) - theirs).max())
+
+
+@app.function(image=image, gpu=GPU, volumes=VOLUMES, timeout=HOUR)
+def check_model() -> dict:
+    """Facts the experiment relies on, measured on the real model."""
+    import json
+    import time
+
+    import earth2studio.models.px.fcn3 as fcn3_module
+    import torch
+    from earth2studio.models.px import FCN3
+
+    package = FCN3.load_default_package()
+    config = json.loads(Path(package.get("config.json")).read_text())
+    model = FCN3.load_model(package).to("cuda")
+    network = next(m for m in model.modules() if hasattr(m, "n_aux_chans"))
+
+    start = np.datetime64("2020-07-15T03")
+    initial_state = _initial_state(model, start)
+    control = Run(start, TRUE_SUN, member=0, steps=1, thinning=1)
+    first = run_forecast(model, initial_state, control)
+
+    torch.cuda.reset_peak_memory_stats()
+    tick = time.perf_counter()
+    repeat = run_forecast(model, initial_state, control)
+    seconds_per_step = time.perf_counter() - tick
+    other_member = run_forecast(model, initial_state, replace(control, member=1))
+
+    def largest_t2m_difference(other) -> float:
+        return float(np.abs(first.sel(variable="t2m") - other.sel(variable="t2m")).max())
+
+    return {
+        "config": {key: config.get(key) for key in ("pos_embed", "add_grid", "add_zenith", "num_layers")},
+        "auxiliary_input_channels": int(network.n_aux_chans),
+        "auxiliary_latent_channels": int(network.aux_embed_dim),
+        "fast_convolutions_available": bool(fcn3_module._cuda_extension_available),
+        "seconds_per_step": seconds_per_step,
+        "peak_gpu_gb": torch.cuda.max_memory_allocated() / 2**30,
+        "same_seed_max_t2m_difference_K": largest_t2m_difference(repeat),
+        "other_seed_max_t2m_difference_K": largest_t2m_difference(other_member),
+        "sun_max_disagreement": _sun_disagreement(start, first.lat.values, first.lon.values),
+    }
+
+
+@app.local_entrypoint()
+def check() -> None:
+    for name, value in check_model.remote().items():
+        print(f"{name}: {value}")
+
+
+@app.local_entrypoint()
+def main(experiment: str = "smoke") -> None:
+    spec = experiment_named(experiment)
+    reference = fetch_reference.spawn(spec.name)
+    days = [[str(start) for start in day] for day in starts_by_date(spec)]
+    new_runs = sum(forecast_starts.map([spec.name] * len(days), days))
+    reference.get()
+    print(f"{spec.name}: {new_runs} new forecasts stored")

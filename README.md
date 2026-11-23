@@ -1,0 +1,71 @@
+# FourCastNet3 interpretability
+
+Experiments on what NVIDIA's FourCastNet3 weather model has learned.
+
+## Sun intervention
+
+Does the model use the Sun as a heat source, as a clock, or not at all? We tell
+the model the Sun is somewhere it is not and watch what the forecast does. The full plan, hypotheses and success criteria are in
+[docs/sun-intervention.md](docs/sun-intervention.md).
+
+### Run it
+
+Forecasts run on Modal (one 80 GB GPU per day of start times); analysis runs locally.
+
+Check the facts the experiment relies on, on the real model:
+
+```bash
+uv run modal run modal_app.py::check
+```
+
+Run an experiment (`smoke`, `one_step`, `daily_cycle` or `season`):
+
+```bash
+uv run modal run modal_app.py::main --experiment smoke
+```
+
+Download its forecasts:
+
+```bash
+uv run modal volume get fcn3-sun-intervention-results smoke results/
+```
+
+Print what it found:
+
+```bash
+uv run python -m fcn3_interp.report smoke --results results
+```
+
+Runs are resumable: forecasts already stored are skipped.
+
+### Experiments
+
+| Name | Sun clocks | Starts × members | Length | Kept grid |
+|---|---|---|---|---|
+| `smoke` | true, +6 h, +24 h | 2 × 1 | 1 step | 1° |
+| `one_step` | true, ±1, ±3, ±6, +12, +24 h | 96 × 1 | 1 step | 1° |
+| `daily_cycle` | true, +3, 6, 9, 12, 24 h | 8 × 4 | 5 days | 1° |
+| `season` | true, +30, 91, 182 days | 4 × 8 | 60 days | 1° |
+
+### Code
+
+| Module | What it does |
+|---|---|
+| `fcn3_interp/sun.py` | Solar geometry and Sun clocks |
+| `fcn3_interp/experiment.py` | Which forecasts make up each experiment |
+| `fcn3_interp/rollout.py` | Rolls a forecast forward under a Sun clock |
+| `fcn3_interp/storage.py` | Forecast and reference data on disk |
+| `fcn3_interp/daily_cycle.py` | Phase and amplitude of the daily cycle |
+| `fcn3_interp/response.py` | One-step response by surface type, height and daylight |
+| `fcn3_interp/report.py` | Prints an experiment's results |
+| `modal_app.py` | Cloud entry points |
+
+### Tests
+
+```bash
+uv run pytest
+```
+
+The tests run the whole pipeline on three toy models with known answers: one
+heated by the Sun, one that reads the time from the Sun, and one that keeps its
+own clock.
