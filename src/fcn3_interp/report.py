@@ -49,12 +49,27 @@ def daily_cycle_report(experiment: Experiment, root: Path) -> list[str]:
         t2m.sel(clock="true"), reference.era5_t2m, reference.land
     )
     responses = phase_response(t2m, reference.land)
+    return [*_agreement_lines(observed), *_phase_table(responses)]
+
+
+def _agreement_lines(observed) -> list[str]:
     return [
         "Undisturbed daily cycle vs ERA5 (land):",
         f"  amplitude ratio {observed.amplitude_ratio:.2f}, "
         f"peak arrives {observed.phase_advance_hours:+.1f} h early",
         "",
-        *_phase_table(responses),
+    ]
+
+
+def _single_step_cycle(t2m, reference) -> list[str]:
+    observed = agreement_with_observations(
+        t2m.sel(clock="true"), reference.era5_t2m, reference.land, NO_SPIN_UP
+    )
+    return [
+        *_agreement_lines(observed),
+        "Land daily cycle traced by single steps:",
+        *_phase_table(phase_response(t2m, reference.land, NO_SPIN_UP)),
+        "",
     ]
 
 
@@ -67,11 +82,7 @@ def one_step_report(experiment: Experiment, root: Path) -> list[str]:
         if clock != "true"
     ]
     t2m = forecast.sel(variable="t2m")
-    phase = (
-        ["Land daily cycle traced by single steps:", *_phase_table(phase_response(t2m, reference.land, NO_SPIN_UP)), ""]
-        if _traces_the_daily_cycle(experiment)
-        else []
-    )
+    phase = _single_step_cycle(t2m, reference) if _traces_the_daily_cycle(experiment) else []
     return [
         *phase,
         "2 m temperature change after one step (K RMS) and what its land pattern follows:",
