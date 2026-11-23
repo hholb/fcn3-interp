@@ -38,6 +38,13 @@ uv run python -m fcn3_interp.report smoke --results results
 
 Runs are resumable: forecasts already stored are skipped.
 
+The illustrated results page is [docs/sun-intervention-results.html](docs/sun-intervention-results.html),
+a single file that opens straight from disk. Refresh the numbers embedded in it after a new run:
+
+```bash
+uv run python -m fcn3_interp.page_data one_step --results results --page docs/sun-intervention-results.html
+```
+
 ### Experiments
 
 | Name | Sun clocks | Starts × members | Length | Kept grid |
@@ -58,6 +65,7 @@ Runs are resumable: forecasts already stored are skipped.
 | `fcn3_interp/daily_cycle.py` | Phase and amplitude of the daily cycle |
 | `fcn3_interp/response.py` | One-step response by surface type, height and daylight |
 | `fcn3_interp/report.py` | Prints an experiment's results |
+| `fcn3_interp/page_data.py` | Writes an experiment's numbers into the results page |
 | `modal_app.py` | Cloud entry points |
 
 ### Tests
