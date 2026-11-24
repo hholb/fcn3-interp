@@ -51,6 +51,8 @@ uv run python -m fcn3_interp.page_data one_step --results results --page docs/su
 |---|---|---|---|---|
 | `smoke` | true, +6 h, +24 h | 2 × 1 | 1 step | 1° |
 | `one_step` | true, ±1, ±3, ±6, +12, +24 h | 96 × 1 | 1 step | 1° |
+| `one_step_other_noise` | as `one_step`, with another draw of the model's noise | 96 × 1 | 1 step | 1° |
+| `one_step_other_days` | as `one_step`, on four days in 2021 | 96 × 1 | 1 step | 1° |
 | `nightless` | true, ±1, ±3 h, each with no Sun information at night | 96 × 1 | 1 step | 1° |
 | `block_swap` | +3 h given to chosen blocks of the model, 23 choices | 96 × 1 | 1 step | 1° |
 | `daily_cycle` | true, +3, 6, 9, 12, 24 h | 8 × 4 | 5 days | 1° |
@@ -68,6 +70,8 @@ uv run python -m fcn3_interp.page_data one_step --results results --page docs/su
 | `fcn3_interp/response.py` | One-step response by surface type, height and daylight |
 | `fcn3_interp/night.py` | What moves the forecast where no sunlight falls |
 | `fcn3_interp/blocks.py` | Which of the model's blocks carry the Sun's effect |
+| `fcn3_interp/inside.py` | What a block computes with the Sun |
+| `fcn3_interp/headline.py` | The few numbers that summarise an experiment, for comparing repeats |
 | `fcn3_interp/report.py` | Prints an experiment's results |
 | `fcn3_interp/page_data.py` | Writes an experiment's numbers into the results page |
 | `modal_app.py` | Cloud entry points |
