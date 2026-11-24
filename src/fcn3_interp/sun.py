@@ -65,10 +65,26 @@ def sunlight_over_step(start, lat, lon, step=_SIX_HOURS, samples: int = 25) -> n
 _END_OF_TWILIGHT = -0.1
 
 
+def highest_sun_over_step(start, lat, lon, step=_SIX_HOURS, samples: int = 25) -> np.ndarray:
+    """The largest cosine zenith the Sun reaches during one forecast step."""
+    times = _times_within_step(start, step, samples)
+    return cos_zenith(times, lat, lon).max(axis=0)
+
+
+def lowest_sun_over_step(start, lat, lon, step=_SIX_HOURS, samples: int = 25) -> np.ndarray:
+    """The smallest cosine zenith the Sun reaches during one forecast step."""
+    times = _times_within_step(start, step, samples)
+    return cos_zenith(times, lat, lon).min(axis=0)
+
+
+def below_twilight(start, lat, lon) -> np.ndarray:
+    """Where the Sun is below the end of twilight at one instant."""
+    return cos_zenith(start, lat, lon) < _END_OF_TWILIGHT
+
+
 def dark_throughout_step(start, lat, lon, step=_SIX_HOURS, samples: int = 25) -> np.ndarray:
     """Where the Sun stays below twilight for a whole forecast step."""
-    times = _times_within_step(start, step, samples)
-    return cos_zenith(times, lat, lon).max(axis=0) < _END_OF_TWILIGHT
+    return highest_sun_over_step(start, lat, lon, step, samples) < _END_OF_TWILIGHT
 
 
 @dataclass(frozen=True)
@@ -83,7 +99,30 @@ class FrozenSun:
     """The Sun stays where it was when the forecast started."""
 
 
-SunClock = ShiftedSun | FrozenSun
+@dataclass(frozen=True)
+class NightlessSun:
+    """The Sun on another clock, but with no information once it is below twilight.
+
+    Every place where the Sun is below the end of twilight sees the same value,
+    so the model can no longer tell what time of night it is.
+    """
+
+    clock: "ShiftedSun | FrozenSun"
+
+
+@dataclass(frozen=True)
+class BlockwiseSun:
+    """Chosen blocks of the model see the Sun on another clock; the rest see the true Sun.
+
+    The model as a whole is told the true time. Only the Sun handed to the
+    listed processing blocks differs, which shows which blocks use it.
+    """
+
+    clock: "ShiftedSun | NightlessSun"
+    blocks: frozenset[int]
+
+
+SunClock = ShiftedSun | FrozenSun | NightlessSun | BlockwiseSun
 
 TRUE_SUN = ShiftedSun(hours=0)
 
@@ -95,6 +134,30 @@ def sun_time(clock: SunClock, start: np.datetime64, valid_time: np.datetime64) -
             return valid_time + np.timedelta64(hours, "h")
         case FrozenSun():
             return start
+        case NightlessSun(clock=inner):
+            return sun_time(inner, start, valid_time)
+        case BlockwiseSun():
+            return valid_time
+
+
+def sun_as_seen(clock: SunClock, cos_zenith_field: np.ndarray) -> np.ndarray:
+    """The Sun field the model is given under ``clock``, from the field for its time."""
+    match clock:
+        case NightlessSun():
+            return np.maximum(cos_zenith_field, _END_OF_TWILIGHT)
+        case _:
+            return cos_zenith_field
+
+
+def hours_moved(clock: SunClock) -> int | None:
+    """How far ahead the Sun runs, for clocks that move it by a fixed amount."""
+    match clock:
+        case ShiftedSun(hours=hours):
+            return hours
+        case NightlessSun(clock=inner):
+            return hours_moved(inner)
+        case _:
+            return None
 
 
 def clock_label(clock: SunClock) -> str:
@@ -105,12 +168,25 @@ def clock_label(clock: SunClock) -> str:
             return f"shift{hours:+d}h"
         case FrozenSun():
             return "frozen"
+        case NightlessSun(clock=inner):
+            return f"{_NIGHTLESS_PREFIX}{clock_label(inner)}"
+        case BlockwiseSun(clock=inner, blocks=blocks):
+            return f"{clock_label(inner)}{_IN_BLOCKS}{'-'.join(str(block) for block in sorted(blocks))}"
 
 
+_NIGHTLESS_PREFIX = "nightless_"
+_IN_BLOCKS = "@blocks-"
 _SHIFT_LABEL = re.compile(r"shift([+-]\d+)h")
 
 
 def parse_clock(label: str) -> SunClock:
+    if _IN_BLOCKS in label:
+        inner, blocks = label.split(_IN_BLOCKS)
+        return BlockwiseSun(
+            clock=parse_clock(inner), blocks=frozenset(int(block) for block in blocks.split("-"))
+        )
+    if label.startswith(_NIGHTLESS_PREFIX):
+        return NightlessSun(clock=parse_clock(label.removeprefix(_NIGHTLESS_PREFIX)))
     if label == "true":
         return TRUE_SUN
     if label == "frozen":
@@ -118,5 +194,6 @@ def parse_clock(label: str) -> SunClock:
     if shift := _SHIFT_LABEL.fullmatch(label):
         return ShiftedSun(hours=int(shift.group(1)))
     raise ValueError(
-        f"Unknown Sun clock {label!r}; expected 'true', 'frozen' or 'shift<+/-hours>h'"
+        f"Unknown Sun clock {label!r}; expected 'true', 'frozen' or 'shift<+/-hours>h', "
+        f"optionally prefixed with '{_NIGHTLESS_PREFIX}'"
     )

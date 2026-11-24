@@ -204,6 +204,96 @@ def state_carried_cycle(responses: list[PhaseResponse]) -> StateCarriedCycle:
     )
 
 
+@dataclass(frozen=True)
+class CycleSplitByPlace:
+    stays: np.ndarray
+    """Complex, per place: the part of the cycle that stays put, relative to the undisturbed cycle."""
+    weight: np.ndarray
+    """How much each place's fit counts: it grows with the size of the undisturbed cycle."""
+
+
+def _cycle_as_complex(cycle: DailyCycle) -> np.ndarray:
+    """Amplitude and timing as one number; an earlier peak has a larger angle."""
+    return cycle.amplitude * _turned_by(-cycle.peak_hour)
+
+
+def state_carried_by_place(
+    field: xr.DataArray, spin_up: np.timedelta64 = SPIN_UP
+) -> CycleSplitByPlace:
+    """The fit of :func:`state_carried_cycle`, made separately at every place.
+
+    ``field`` is (start, clock, member, lead_time, lat, lon) for one variable.
+    """
+    shifts = {
+        str(label): parse_clock(str(label)).hours
+        for label in field.clock.values
+        if label != "true"
+        and isinstance(parse_clock(str(label)), ShiftedSun)
+        and parse_clock(str(label)).hours % 24 != 0
+    }
+    grid = (field.sizes["lat"], field.sizes["lon"])
+    numerator = np.zeros(grid, dtype=complex)
+    denominator = np.zeros(grid)
+    for date, forecasts in _by_date(field):
+        undisturbed = _cycle_as_complex(_cycle(forecasts.sel(clock="true"), date, spin_up))
+        for label, hours in shifts.items():
+            shifted = _cycle_as_complex(_cycle(forecasts.sel(clock=label), date, spin_up))
+            moved = _turned_by(hours)
+            numerator += np.conj((1 - moved) * undisturbed) * (shifted - moved * undisturbed)
+            denominator += np.abs((1 - moved) * undisturbed) ** 2
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return CycleSplitByPlace(stays=numerator / denominator, weight=denominator)
+
+
+@dataclass(frozen=True)
+class RegionalCycleSplit:
+    share: float
+    lag_hours: float
+    cycle_size: float
+    """Typical size of the undisturbed cycle in the region, in the field's units."""
+
+
+def regional_cycle_split(
+    split: CycleSplitByPlace, cycle_size: np.ndarray, region: np.ndarray
+) -> RegionalCycleSplit:
+    """One fit for a whole region, each place counting by area and by the size of its cycle."""
+    weights = np.where(np.isfinite(split.stays), split.weight * region, 0.0)
+    stays = np.sum(weights * np.nan_to_num(split.stays)) / np.sum(weights)
+    return RegionalCycleSplit(
+        share=float(abs(stays)),
+        lag_hours=float(-np.angle(stays) / _RADIANS_PER_HOUR),
+        cycle_size=float(np.sqrt(np.sum(region * cycle_size**2) / np.sum(region))),
+    )
+
+
+def cycle_split_by_surface(
+    forecast: xr.DataArray, land: xr.DataArray, spin_up: np.timedelta64 = SPIN_UP
+) -> dict[str, dict[str, RegionalCycleSplit]]:
+    """For every variable, the part of the daily cycle that stays put over land and over ocean.
+
+    ``forecast`` is (start, clock, member, lead_time, variable, lat, lon).
+    """
+    area = area_weights(forecast.lat.values)
+    surfaces = {"land": area * land.values, "ocean": area * ~land.values}
+
+    def split_for(variable: str) -> dict[str, RegionalCycleSplit]:
+        field = forecast.sel(variable=variable)
+        split = state_carried_by_place(field, spin_up)
+        size = undisturbed_cycle_size(field, spin_up)
+        return {name: regional_cycle_split(split, size, region) for name, region in surfaces.items()}
+
+    return {str(variable): split_for(str(variable)) for variable in forecast["variable"].values}
+
+
+def undisturbed_cycle_size(field: xr.DataArray, spin_up: np.timedelta64 = SPIN_UP) -> np.ndarray:
+    """Amplitude of the daily cycle under the true Sun at each place, averaged over days."""
+    amplitudes = [
+        _cycle(forecasts.sel(clock="true"), date, spin_up).amplitude
+        for date, forecasts in _by_date(field)
+    ]
+    return np.mean(amplitudes, axis=0)
+
+
 def agreement_with_observations(
     control_t2m: xr.DataArray,
     era5_t2m: xr.DataArray,

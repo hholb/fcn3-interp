@@ -4,10 +4,13 @@ import pytest
 from fcn3_interp.sun import (
     TRUE_SUN,
     FrozenSun,
+    NightlessSun,
     ShiftedSun,
     clock_label,
     cos_zenith,
+    hours_moved,
     parse_clock,
+    sun_as_seen,
     sun_time,
     sunlight_over_step,
 )
@@ -58,7 +61,16 @@ def test_frozen_sun_stays_at_the_start():
 
 
 @pytest.mark.parametrize(
-    "clock", [TRUE_SUN, ShiftedSun(hours=6), ShiftedSun(hours=-3), ShiftedSun(hours=4368), FrozenSun()]
+    "clock",
+    [
+        TRUE_SUN,
+        ShiftedSun(hours=6),
+        ShiftedSun(hours=-3),
+        ShiftedSun(hours=4368),
+        FrozenSun(),
+        NightlessSun(TRUE_SUN),
+        NightlessSun(ShiftedSun(hours=-3)),
+    ],
 )
 def test_clock_labels_round_trip(clock):
     assert parse_clock(clock_label(clock)) == clock
@@ -67,3 +79,22 @@ def test_clock_labels_round_trip(clock):
 def test_unknown_clock_label_is_rejected():
     with pytest.raises(ValueError, match="Unknown Sun clock"):
         parse_clock("noon-forever")
+
+
+def test_nightless_sun_shows_the_same_value_everywhere_below_twilight():
+    field = np.array([0.9, 0.2, -0.05, -0.3, -0.95])
+    seen = sun_as_seen(NightlessSun(TRUE_SUN), field)
+    np.testing.assert_array_equal(seen[:3], field[:3])
+    assert seen[3] == seen[4]
+
+
+def test_other_clocks_show_the_sun_as_it_is():
+    field = np.array([0.9, -0.95])
+    np.testing.assert_array_equal(sun_as_seen(ShiftedSun(hours=3), field), field)
+
+
+def test_nightless_sun_keeps_the_time_of_the_clock_it_wraps():
+    start, valid = np.datetime64("2020-07-15T00"), np.datetime64("2020-07-15T06")
+    clock = NightlessSun(ShiftedSun(hours=3))
+    assert sun_time(clock, start, valid) == np.datetime64("2020-07-15T09")
+    assert hours_moved(clock) == 3

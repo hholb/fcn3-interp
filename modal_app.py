@@ -4,6 +4,7 @@
     uv run modal run modal_app.py::main --experiment smoke
 """
 
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
 
@@ -20,7 +21,7 @@ from fcn3_interp.storage import (
     save_reference,
     save_run,
 )
-from fcn3_interp.sun import TRUE_SUN, cos_zenith
+from fcn3_interp.sun import TRUE_SUN, BlockwiseSun, ShiftedSun, SunClock, cos_zenith, sun_as_seen
 
 # The commit of Earth2Studio whose FCN3 wrapper this code was written against,
 # with the Makani and torch-harmonics revisions that commit pins.
@@ -94,6 +95,97 @@ def _initial_state(model, start: np.datetime64):
     return _era5([start], model.variables, device="cuda")
 
 
+@contextmanager
+def _sun_seen_as(clock: SunClock):
+    """Hand the model the Sun field this clock shows it.
+
+    The model's wrapper computes the Sun through this function each step, so
+    editing its result edits the field the model receives. Raises if the model
+    never asked for the Sun, which would mean the edit silently did nothing.
+    """
+    import makani.models.model_package as wrapper
+
+    compute = wrapper.cos_zenith_angle
+    asked = []
+
+    def edited(*args, **kwargs):
+        asked.append(True)
+        return sun_as_seen(clock, compute(*args, **kwargs))
+
+    wrapper.cos_zenith_angle = edited
+    try:
+        yield
+    finally:
+        wrapper.cos_zenith_angle = compute
+    if not asked:
+        raise RuntimeError("The model did not compute the Sun through the edited function")
+
+
+def _network(model):
+    """The network inside the model's wrappers: the part with the processing blocks."""
+    return next(module for module in model.modules() if hasattr(module, "n_aux_chans"))
+
+
+def _what_blocks_are_shown(model, initial_state, run: Run):
+    """The encoded Sun, terrain and noise that every block receives during one forecast."""
+    captured = []
+    watching = _network(model).aux_encoder.register_forward_hook(
+        lambda module, inputs, output: captured.append(output.detach().clone())
+    )
+    try:
+        with _sun_seen_as(run.clock):
+            run_forecast(model, initial_state, run)
+    finally:
+        watching.remove()
+    (shown,) = captured
+    return shown
+
+
+@contextmanager
+def _blocks_shown(model, shown, blocks: frozenset[int]):
+    """Hand the chosen blocks ``shown`` in place of what the network encoded for this forecast.
+
+    The network appends the same encoding to the input of every block, as its
+    last channels. Terrain and noise are the same in both encodings, so only
+    the Sun differs.
+    """
+    channels = shown.shape[-3]
+
+    def shown_instead(block, inputs):
+        (given,) = inputs
+        replaced = given.clone()
+        replaced[..., -channels:, :, :] = shown.reshape(replaced[..., -channels:, :, :].shape)
+        return (replaced,)
+
+    network = _network(model)
+    hooks = [network.blocks[block].register_forward_pre_hook(shown_instead) for block in sorted(blocks)]
+    try:
+        yield
+    finally:
+        for hook in hooks:
+            hook.remove()
+
+
+@contextmanager
+def _sun_by_block(model, initial_state, run: Run, encodings: dict):
+    """Apply a Sun that differs by block; other Sun clocks pass through untouched.
+
+    ``encodings`` keeps what the blocks are shown under each other clock, so
+    forecasts that differ only in which blocks are chosen share one extra pass.
+    """
+    if not isinstance(run.clock, BlockwiseSun):
+        yield
+        return
+    if run.steps != 1:
+        raise ValueError("A Sun that differs by block is defined for single steps only")
+    elsewhere = replace(run, clock=run.clock.clock)
+    key = (elsewhere.clock, elsewhere.member)
+    if key not in encodings:
+        encodings[key] = _what_blocks_are_shown(model, initial_state, elsewhere)
+    with _blocks_shown(model, encodings[key], run.clock.blocks):
+        yield
+
+
 def _forecast_from(model, experiment: Experiment, start: np.datetime64) -> int:
     """Run the forecasts from one start that are not stored yet; returns how many."""
     pending = [
@@ -103,8 +195,10 @@ def _forecast_from(model, experiment: Experiment, start: np.datetime64) -> int:
     ]
     if pending:
         initial_state = _initial_state(model, start)
+    encodings = {}
     for run, path in pending:
-        save_run(run_forecast(model, initial_state, run), path)
+        with _sun_seen_as(run.clock), _sun_by_block(model, initial_state, run, encodings):
+            save_run(run_forecast(model, initial_state, run), path)
         results.commit()
     return len(pending)
 
@@ -193,6 +287,49 @@ def check_model() -> dict:
     }
 
 
+@app.function(image=image, gpu=GPU, volumes=VOLUMES, timeout=HOUR)
+def check_block_swap() -> dict:
+    """Whether handing blocks a different Sun behaves as it must, on one real forecast."""
+    model = _load_model()
+    network = _network(model)
+    start = np.datetime64("2020-07-15T03")
+    initial_state = _initial_state(model, start)
+    moved = ShiftedSun(hours=3)
+    every_block = frozenset(range(len(network.blocks)))
+    whole_globe = frozenset(i for i, block in enumerate(network.blocks) if hasattr(block, "global_conv"))
+    encodings = {}
+
+    def t2m_under(clock: SunClock):
+        run = Run(start, clock, member=0, steps=1, thinning=1)
+        with _sun_seen_as(clock), _sun_by_block(model, initial_state, run, encodings):
+            return run_forecast(model, initial_state, run).sel(variable="t2m")
+
+    def rms(field) -> float:
+        return float(np.sqrt((field**2).mean()))
+
+    control = t2m_under(TRUE_SUN)
+    full = t2m_under(moved) - control
+    in_every_block = t2m_under(BlockwiseSun(moved, every_block)) - control
+    in_whole_globe = t2m_under(BlockwiseSun(moved, whole_globe)) - control
+    in_local = t2m_under(BlockwiseSun(moved, every_block - whole_globe)) - control
+    return {
+        "blocks": len(network.blocks),
+        "whole_globe_blocks": sorted(whole_globe),
+        "channels_shown_to_each_block": int(next(iter(encodings.values())).shape[-3]),
+        "moved_sun_everywhere_rms_K": rms(full),
+        "moved_sun_in_every_block_vs_everywhere_max_K": float(np.abs(in_every_block - full).max()),
+        "moved_sun_in_whole_globe_blocks_rms_K": rms(in_whole_globe),
+        "moved_sun_in_local_blocks_rms_K": rms(in_local),
+        "parts_minus_whole_rms_K": rms(in_whole_globe + in_local - full),
+    }
+
+
+@app.local_entrypoint()
+def check_blocks() -> None:
+    for name, value in check_block_swap.remote().items():
+        print(f"{name}: {value}")
+
+
 @app.local_entrypoint()
 def check() -> None:
     for name, value in check_model.remote().items():
@@ -202,8 +339,9 @@ def check() -> None:
 @app.local_entrypoint()
 def main(experiment: str = "smoke") -> None:
     spec = experiment_named(experiment)
-    reference = fetch_reference.spawn(spec.name)
+    reference = fetch_reference.spawn(spec.name) if spec.paired_with is None else None
     days = [[str(start) for start in day] for day in starts_by_date(spec)]
     new_runs = sum(forecast_starts.map([spec.name] * len(days), days))
-    reference.get()
+    if reference is not None:
+        reference.get()
     print(f"{spec.name}: {new_runs} new forecasts stored")

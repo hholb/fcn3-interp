@@ -25,6 +25,15 @@ def run_path(root: Path | str, experiment_name: str, run: Run) -> Path:
     )
 
 
+def is_stored(root: Path | str, experiment: Experiment) -> bool:
+    """Whether every forecast of an experiment is on disk."""
+    return all(
+        run_path(root, experiment.name, run).exists()
+        for start in experiment.starts
+        for run in runs_from(experiment, start)
+    )
+
+
 def reference_path(root: Path | str, experiment_name: str) -> Path:
     return Path(root) / experiment_name / "reference.zarr"
 

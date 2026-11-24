@@ -14,15 +14,38 @@ from fcn3_interp.daily_cycle import (
     NO_SPIN_UP,
     agreement_with_observations,
     area_weights,
+    cycle_split_by_surface,
     phase_response,
     phase_slope,
     state_carried_cycle,
 )
-from fcn3_interp.experiment import Experiment, experiment_named
+from fcn3_interp.blocks import block_effects, largest_difference
+from fcn3_interp.experiment import (
+    ALL_BLOCKS,
+    WHOLE_GLOBE_BLOCKS,
+    Experiment,
+    experiment_named,
+    experiments_paired_with,
+)
+from fcn3_interp.night import (
+    DEPTH_BANDS_DEGREES,
+    change_by_what_the_model_was_shown,
+    clocks_with_shared_night,
+    deep_night_match,
+    night_response,
+)
 from fcn3_interp.response import step_response
 from fcn3_interp.rollout import DIAGNOSTICS
-from fcn3_interp.storage import load_experiment, load_reference
-from fcn3_interp.sun import parse_clock, sun_time, sunlight_over_step
+from fcn3_interp.storage import is_stored, load_experiment, load_reference
+from fcn3_interp.sun import (
+    BlockwiseSun,
+    NightlessSun,
+    clock_label,
+    hours_moved,
+    parse_clock,
+    sun_time,
+    sunlight_over_step,
+)
 
 _ONE_HOUR = np.timedelta64(1, "h")
 _HOURS_PER_DAY = 24
@@ -89,6 +112,134 @@ def example_map(t2m: xr.DataArray, land: xr.DataArray) -> dict:
     }
 
 
+def _number(value: float, digits: int) -> float | None:
+    return round(float(value), digits) if np.isfinite(value) else None
+
+
+def night_data(t2m: xr.DataArray, land: xr.DataArray, start_temperature: xr.DataArray) -> dict:
+    """The response in the dark by depth into the night, and how each kind of clock compares."""
+
+    def for_clock(clock: str) -> dict:
+        matches = deep_night_match(t2m, land, start_temperature, clock)
+        return {
+            "shift_hours": parse_clock(clock).hours,
+            "rms": [_number(band.rms_change, 3) for band in night_response(t2m, land, start_temperature, clock)],
+            "match": {
+                name: {
+                    "slope": _number(match.slope, 3),
+                    "correlation": _number(match.correlation, 3),
+                    "seen_mean": _number(match.seen_mean, 3),
+                    "predicted_mean": _number(match.predicted_mean, 3),
+                }
+                for name, match in matches.items()
+            },
+        }
+
+    return {
+        "bands": [list(band) for band in DEPTH_BANDS_DEGREES],
+        "clocks": [for_clock(clock) for clock in clocks_with_shared_night(t2m)],
+    }
+
+
+def memory_data(forecast: xr.DataArray, land: xr.DataArray) -> list[dict]:
+    """How much of each variable's daily cycle stays put, over land and over ocean."""
+    return [
+        {
+            "variable": variable,
+            **{
+                f"{surface}_{quantity}": _number(getattr(split, attribute), 3)
+                for surface, split in surfaces.items()
+                for quantity, attribute in (("share", "share"), ("lag_hours", "lag_hours"))
+            },
+        }
+        for variable, surfaces in cycle_split_by_surface(forecast, land, NO_SPIN_UP).items()
+    ]
+
+
+_SUN_UP = (-90, 0)
+
+
+def _stored_counterpart(experiment: Experiment, root: Path, kind_of_sun: type) -> Experiment | None:
+    """The stored experiment that repeats this one under one kind of altered Sun."""
+    return next(
+        (
+            paired
+            for paired in experiments_paired_with(experiment.name)
+            if all(isinstance(clock, kind_of_sun) for clock in paired.clocks) and is_stored(root, paired)
+        ),
+        None,
+    )
+
+
+def block_data(by_block: Experiment, root: Path, t2m: xr.DataArray, land: xr.DataArray) -> dict:
+    """How much of the response to a moved Sun each choice of blocks reproduces."""
+    both = xr.concat([t2m, load_experiment(root, by_block, ["t2m"]).sel(variable="t2m")], dim="clock")
+    (whole_model,) = {clock.clock for clock in by_block.clocks}
+    label = clock_label(whole_model)
+    in_every_block = clock_label(BlockwiseSun(whole_model, ALL_BLOCKS))
+    return {
+        "forecasts": len(by_block.starts) * len(by_block.clocks) * by_block.members,
+        "shift_hours": hours_moved(whole_model),
+        "whole_globe_blocks": sorted(WHOLE_GLOBE_BLOCKS),
+        "largest_difference": _number(largest_difference(both, in_every_block, label), 4),
+        "effects": [
+            {
+                "blocks": sorted(effect.blocks),
+                "sunlit_share": _number(effect.sunlit.share, 4),
+                "sunlit_rms": _number(effect.sunlit.rms, 3),
+                "dark_share": _number(effect.dark.share, 4),
+                "dark_rms": _number(effect.dark.rms, 3),
+            }
+            for effect in block_effects(both, land, label)
+        ],
+    }
+
+
+def nightless_data(
+    nightless: Experiment, root: Path, t2m: xr.DataArray, land: xr.DataArray, began_at: xr.DataArray
+) -> dict:
+    """What changes when the model cannot see where the Sun is at night."""
+    blind = load_experiment(root, nightless, ["t2m"]).sel(variable="t2m")
+    both = xr.concat([t2m, blind], dim="clock")
+
+    def pacing(clock: str, baseline: str) -> dict:
+        match = deep_night_match(both, land, began_at, clock, baseline)["rate_clock"]
+        return {"slope": _number(match.slope, 3), "correlation": _number(match.correlation, 3)}
+
+    def pair(clock: NightlessSun) -> dict:
+        seeing, unseeing = clock_label(clock.clock), clock_label(clock)
+        return {
+            "shift_hours": hours_moved(clock),
+            "rms_seeing": [_number(b.rms_change, 3) for b in night_response(both, land, began_at, seeing)],
+            "rms_blind": [
+                _number(b.rms_change, 3)
+                for b in night_response(both, land, began_at, unseeing, baseline="nightless_true")
+            ],
+            "pacing_seeing": pacing(seeing, "true"),
+            "pacing_blind": pacing(unseeing, "nightless_true"),
+        }
+
+    removed = night_response(both, land, began_at, "nightless_true", bands=(_SUN_UP, *DEPTH_BANDS_DEGREES))
+    moved = sorted((clock for clock in nightless.clocks if hours_moved(clock)), key=hours_moved)
+    return {
+        "forecasts": len(nightless.starts) * len(nightless.clocks) * nightless.members,
+        "regions": [
+            {"id": name, "rms": _number(region.rms, 5), "mean": _number(region.mean, 5)}
+            for name, region in change_by_what_the_model_was_shown(both, land, "nightless_true").items()
+        ],
+        "removed": [
+            {
+                "band": [band.nearest_degrees, band.farthest_degrees],
+                "rms": _number(band.rms_change, 3),
+                "evening": _number(band.change["evening"], 3),
+                "morning": _number(band.change["morning"], 3),
+            }
+            for band in removed
+        ],
+        "pairs": [pair(clock) for clock in moved],
+    }
+
+
 def page_data(experiment: Experiment, root: Path) -> dict:
     reference = load_reference(root, experiment)
     forecast = load_experiment(root, experiment, DIAGNOSTICS)
@@ -101,6 +252,9 @@ def page_data(experiment: Experiment, root: Path) -> dict:
     )
     shifted = [str(clock) for clock in forecast.clock.values if clock != "true"]
     steps = [step_response(forecast, land, clock) for clock in shifted]
+    began_at = reference.era5_t2m.isel(lead_time=0)
+    nightless = _stored_counterpart(experiment, root, NightlessSun)
+    by_block = _stored_counterpart(experiment, root, BlockwiseSun)
     return {
         "forecasts": len(experiment.starts) * len(experiment.clocks) * experiment.members,
         "starts": len(experiment.starts),
@@ -138,6 +292,10 @@ def page_data(experiment: Experiment, root: Path) -> dict:
             for s in steps
         ],
         "map": example_map(t2m, land),
+        "night": night_data(t2m, land, began_at),
+        "memory": memory_data(forecast, land),
+        "nightless": nightless_data(nightless, root, t2m, land, began_at) if nightless else None,
+        "blocks": block_data(by_block, root, t2m, land) if by_block else None,
     }
 
 

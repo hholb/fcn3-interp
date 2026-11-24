@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from fcn3_interp.sun import TRUE_SUN, ShiftedSun, SunClock
+from fcn3_interp.sun import TRUE_SUN, BlockwiseSun, NightlessSun, ShiftedSun, SunClock
 
 _FIRST_SEED = 1000
 
@@ -34,6 +34,8 @@ class Experiment:
     steps: int
     thinning: int
     """Keep every nth grid point of the 0.25 degree output."""
+    paired_with: str | None = None
+    """An experiment from the same starts whose forecasts this one is compared against."""
 
 
 def runs_from(experiment: Experiment, start: np.datetime64) -> tuple[Run, ...]:
@@ -94,6 +96,44 @@ ONE_STEP = Experiment(
     thinning=4,
 )
 
+# The same single steps with the Sun's night-time values removed, to see whether the
+# model uses the Sun's position below the horizon.
+NIGHTLESS = Experiment(
+    name="nightless",
+    starts=_HOURLY_STARTS,
+    clocks=tuple(NightlessSun(clock) for clock in (TRUE_SUN, *_hours(-3, -1, 1, 3))),
+    members=1,
+    steps=1,
+    thinning=4,
+    paired_with="one_step",
+)
+
+# The model has ten processing blocks. Two work on whole-globe patterns and eight
+# on each place's neighbourhood.
+ALL_BLOCKS = frozenset(range(10))
+WHOLE_GLOBE_BLOCKS = frozenset({0, 5})
+LOCAL_BLOCKS = ALL_BLOCKS - WHOLE_GLOBE_BLOCKS
+
+
+def _block_choices() -> tuple[frozenset[int], ...]:
+    """Every block alone and every block left out, plus the groups by kind."""
+    alone = tuple(frozenset({block}) for block in sorted(ALL_BLOCKS))
+    left_out = tuple(ALL_BLOCKS - {block} for block in sorted(ALL_BLOCKS))
+    return (ALL_BLOCKS, WHOLE_GLOBE_BLOCKS, LOCAL_BLOCKS, *alone, *left_out)
+
+
+# The same single steps with the moved Sun given to some blocks only, to find
+# which blocks carry its effect.
+BLOCK_SWAP = Experiment(
+    name="block_swap",
+    starts=_HOURLY_STARTS,
+    clocks=tuple(BlockwiseSun(ShiftedSun(hours=3), blocks) for blocks in _block_choices()),
+    members=1,
+    steps=1,
+    thinning=4,
+    paired_with="one_step",
+)
+
 DAILY_CYCLE = Experiment(
     name="daily_cycle",
     starts=_STAGGERED_STARTS,
@@ -112,7 +152,13 @@ SEASON = Experiment(
     thinning=4,
 )
 
-_EXPERIMENTS = {e.name: e for e in (SMOKE, ONE_STEP, DAILY_CYCLE, SEASON)}
+_EXPERIMENTS = {
+    e.name: e for e in (SMOKE, ONE_STEP, NIGHTLESS, BLOCK_SWAP, DAILY_CYCLE, SEASON)
+}
+
+
+def experiments_paired_with(name: str) -> tuple[Experiment, ...]:
+    return tuple(e for e in _EXPERIMENTS.values() if e.paired_with == name)
 
 
 def experiment_named(name: str) -> Experiment:
