@@ -24,7 +24,14 @@ from fcn3_interp.daily_cycle import (
     state_carried_cycle,
     wrap_hours,
 )
-from fcn3_interp.experiment import Experiment, runs_from, starts_by_date
+from fcn3_interp.experiment import (
+    Experiment,
+    experiment_named,
+    experiments_repeating,
+    runs_from,
+    starts_by_date,
+)
+from fcn3_interp.headline import comparison_lines
 from fcn3_interp.response import step_response
 from fcn3_interp.rollout import run_forecast
 from fcn3_interp.storage import load_experiment, run_path, save_run
@@ -209,3 +216,32 @@ def test_fit_recovers_a_known_daily_cycle():
 def test_hour_differences_wrap_around_midnight():
     assert wrap_hours(23.0) == pytest.approx(-1.0)
     assert circular_mean_hours(np.array([23.0, 1.0]), np.ones(2)) == pytest.approx(0.0, abs=1e-9)
+
+
+def test_a_repeat_with_other_noise_changes_the_seed_and_nothing_else():
+    original, repeat = experiment_named("one_step"), experiment_named("one_step_other_noise")
+    first, again = runs_from(original, original.starts[0])[0], runs_from(repeat, repeat.starts[0])[0]
+    assert again.seed != first.seed
+    assert (again.start, again.clock, again.steps) == (first.start, first.clock, first.steps)
+    assert repeat.starts == original.starts and repeat.clocks == original.clocks
+
+
+def test_a_repeat_on_other_days_keeps_the_noise_and_the_sun_clocks():
+    original, repeat = experiment_named("one_step"), experiment_named("one_step_other_days")
+    assert not set(repeat.starts) & set(original.starts)
+    assert len(repeat.starts) == len(original.starts) and repeat.clocks == original.clocks
+    assert runs_from(repeat, repeat.starts[0])[0].seed == runs_from(original, original.starts[0])[0].seed
+
+
+def test_findings_of_several_experiments_line_up_side_by_side():
+    lines = comparison_lines({
+        "first": {"Slope": 1.05, "Land to ocean": 11.2},
+        "second": {"Slope": 1.02, "Land to ocean": 10.8},
+    })
+    assert "first" in lines[0] and "second" in lines[0]
+    assert lines[1].startswith("Slope") and "1.05" in lines[1] and "1.02" in lines[1]
+    assert len(lines) == 3
+
+
+def test_repeats_know_which_experiment_they_repeat():
+    assert {e.name for e in experiments_repeating("one_step")} == {"one_step_other_noise", "one_step_other_days"}

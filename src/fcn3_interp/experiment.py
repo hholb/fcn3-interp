@@ -1,6 +1,6 @@
 """Which forecasts make up each experiment."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -18,11 +18,12 @@ class Run:
     member: int
     steps: int
     thinning: int
+    noise_sample: int = 0
 
     @property
     def seed(self) -> int:
-        """Depends on the member only, so every clock sees the same noise."""
-        return _FIRST_SEED + self.member
+        """Depends on the member and noise sample only, so every clock sees the same noise."""
+        return _FIRST_SEED + self.noise_sample + self.member
 
 
 @dataclass(frozen=True)
@@ -36,11 +37,15 @@ class Experiment:
     """Keep every nth grid point of the 0.25 degree output."""
     paired_with: str | None = None
     """An experiment from the same starts whose forecasts this one is compared against."""
+    noise_sample: int = 0
+    """Which draw of the model's random noise to use; a repeat with another draw changes only this."""
+    repeats: str | None = None
+    """The experiment this one repeats under other conditions, to check its results hold."""
 
 
 def runs_from(experiment: Experiment, start: np.datetime64) -> tuple[Run, ...]:
     return tuple(
-        Run(start, clock, member, experiment.steps, experiment.thinning)
+        Run(start, clock, member, experiment.steps, experiment.thinning, experiment.noise_sample)
         for clock in experiment.clocks
         for member in range(experiment.members)
     )
@@ -94,6 +99,23 @@ ONE_STEP = Experiment(
     members=1,
     steps=1,
     thinning=4,
+)
+
+# Two repeats of the single steps, to check the results do not hang on one draw
+# of the model's noise or on the four days chosen.
+_OTHER_DATES = ("2021-02-15", "2021-05-15", "2021-08-15", "2021-11-15")
+
+ONE_STEP_OTHER_NOISE = replace(
+    ONE_STEP, name="one_step_other_noise", noise_sample=1, repeats="one_step"
+)
+
+ONE_STEP_OTHER_DAYS = replace(
+    ONE_STEP,
+    name="one_step_other_days",
+    repeats="one_step",
+    starts=tuple(
+        np.datetime64(f"{date}T00") + np.timedelta64(hour, "h") for date in _OTHER_DATES for hour in range(24)
+    ),
 )
 
 # The same single steps with the Sun's night-time values removed, to see whether the
@@ -153,12 +175,26 @@ SEASON = Experiment(
 )
 
 _EXPERIMENTS = {
-    e.name: e for e in (SMOKE, ONE_STEP, NIGHTLESS, BLOCK_SWAP, DAILY_CYCLE, SEASON)
+    e.name: e
+    for e in (
+        SMOKE,
+        ONE_STEP,
+        ONE_STEP_OTHER_NOISE,
+        ONE_STEP_OTHER_DAYS,
+        NIGHTLESS,
+        BLOCK_SWAP,
+        DAILY_CYCLE,
+        SEASON,
+    )
 }
 
 
 def experiments_paired_with(name: str) -> tuple[Experiment, ...]:
     return tuple(e for e in _EXPERIMENTS.values() if e.paired_with == name)
+
+
+def experiments_repeating(name: str) -> tuple[Experiment, ...]:
+    return tuple(e for e in _EXPERIMENTS.values() if e.repeats == name)
 
 
 def experiment_named(name: str) -> Experiment:

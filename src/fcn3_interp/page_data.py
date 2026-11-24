@@ -26,7 +26,9 @@ from fcn3_interp.experiment import (
     Experiment,
     experiment_named,
     experiments_paired_with,
+    experiments_repeating,
 )
+from fcn3_interp.headline import headline
 from fcn3_interp.night import (
     DEPTH_BANDS_DEGREES,
     change_by_what_the_model_was_shown,
@@ -240,6 +242,29 @@ def nightless_data(
     }
 
 
+INSIDE_BLOCKS_FILE = "inside_blocks.json"
+SUN_UNITS_FILE = "sun_units.json"
+UNIT_SWITCHES_FILE = "unit_switches.json"
+UNIT_RANKING_FILE = "unit_ranking.json"
+
+
+def saved_measurement(root: Path, name: str) -> dict | None:
+    """What a measurement made inside the model found, if it has been run and saved."""
+    found = Path(root) / name
+    return json.loads(found.read_text()) if found.exists() else None
+
+
+def repeat_data(experiment: Experiment, root: Path) -> dict | None:
+    """The headline findings of this experiment beside each stored repeat of it."""
+    repeats = [repeat for repeat in experiments_repeating(experiment.name) if is_stored(root, repeat)]
+    if not repeats:
+        return None
+    return {
+        run.name: {finding: _number(value, 4) for finding, value in headline(run, root).items()}
+        for run in (experiment, *repeats)
+    }
+
+
 def page_data(experiment: Experiment, root: Path) -> dict:
     reference = load_reference(root, experiment)
     forecast = load_experiment(root, experiment, DIAGNOSTICS)
@@ -296,6 +321,11 @@ def page_data(experiment: Experiment, root: Path) -> dict:
         "memory": memory_data(forecast, land),
         "nightless": nightless_data(nightless, root, t2m, land, began_at) if nightless else None,
         "blocks": block_data(by_block, root, t2m, land) if by_block else None,
+        "inside": saved_measurement(root, INSIDE_BLOCKS_FILE),
+        "units": saved_measurement(root, SUN_UNITS_FILE),
+        "switches": saved_measurement(root, UNIT_SWITCHES_FILE),
+        "ranking": saved_measurement(root, UNIT_RANKING_FILE),
+        "repeats": repeat_data(experiment, root),
     }
 
 

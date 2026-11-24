@@ -26,6 +26,7 @@ from fcn3_interp.experiment import (
     experiment_named,
     starts_by_date,
 )
+from fcn3_interp.headline import comparison_lines, headline
 from fcn3_interp.night import (
     DEPTH_BANDS_DEGREES,
     REGION_LABELS,
@@ -312,12 +313,23 @@ def report(experiment: Experiment, root: Path) -> list[str]:
     return daily_cycle_report(experiment, root)
 
 
+def comparison(names: list[str], root: Path) -> list[str]:
+    """The headline findings of several single-step experiments, side by side."""
+    return comparison_lines({name: headline(experiment_named(name), root) for name in names})
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("experiment")
+    parser.add_argument("experiment", nargs="?")
+    parser.add_argument("--compare", nargs="+", metavar="EXPERIMENT", help="show several experiments side by side")
     parser.add_argument("--results", type=Path, default=Path("results"))
     args = parser.parse_args()
-    print("\n".join(report(experiment_named(args.experiment), args.results)))
+    if args.compare:
+        print("\n".join(comparison(args.compare, args.results)))
+    elif args.experiment:
+        print("\n".join(report(experiment_named(args.experiment), args.results)))
+    else:
+        parser.error("name an experiment or use --compare")
 
 
 if __name__ == "__main__":
