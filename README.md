@@ -38,8 +38,10 @@ uv run python -m fcn3_interp.report smoke --results results
 
 Runs are resumable: forecasts already stored are skipped.
 
-The illustrated results page is [docs/sun-intervention-results.html](docs/sun-intervention-results.html),
-a single file that opens straight from disk. Refresh the numbers embedded in it after a new run:
+The report to share is [docs/sun-report.html](docs/sun-report.html): what we did and what we found, with figures.
+The full record of every experiment is [docs/sun-intervention-results.html](docs/sun-intervention-results.html).
+Both are single files that open straight from disk. Refresh the numbers embedded in either after a new run
+by naming it as the page:
 
 ```bash
 uv run python -m fcn3_interp.page_data one_step --results results --page docs/sun-intervention-results.html
