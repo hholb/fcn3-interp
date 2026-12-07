@@ -17,7 +17,7 @@ Handing a colleague the work? Start with [docs/sun-handoff.md](docs/sun-handoff.
 Store the ERA5 an experiment is compared against (`smoke`, `one_step`, `nightless`, `block_swap`, `daily_cycle`, `season`, ...):
 
 ```bash
-GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py crux_sun_reference -- --experiment smoke
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py crux_sun_reference -- --experiment smoke
 ```
 
 Run its forecasts. The harness sends one call after another (each about 30 minutes of GPU work)
@@ -25,30 +25,30 @@ until every forecast is on Eagle, pausing for a fresh job before a call that cou
 job's time limit. Forecasts already stored are skipped, so run it again after an interruption:
 
 ```bash
-GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py sophia_sun -- --experiment smoke
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py sophia_sun -- --experiment smoke
 ```
 
 Print what it found, or compare repeats' headline numbers:
 
 ```bash
-GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py crux_sun_report -- --experiments smoke
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py crux_sun_report -- --experiments smoke
 ```
 
 ```bash
-GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py crux_sun_report -- --experiments one_step,one_step_other_noise,one_step_other_days
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py crux_sun_report -- --experiments one_step,one_step_other_noise,one_step_other_days
 ```
 
 Before `block_swap`, check that handing chosen blocks a moved Sun works on one forecast:
 
 ```bash
-GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py sophia_sun_blocks_check
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py sophia_sun_blocks_check
 ```
 
 The measurements inside the blocks that carry the Sun write JSON under `results/`, in this order
 (`switches` reads what `units` wrote):
 
 ```bash
-GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py sophia_sun_units -- --measurement inside
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py sophia_sun_units -- --measurement inside
 ```
 
 Leave about 10 minutes between Sophia harness runs: a call sent sooner joins the previous PBS job and
@@ -199,43 +199,43 @@ by the whole project.
 | `cluster/sophia-endpoint-template.yaml.j2` | Job template for your own Globus Compute endpoint on Sophia |
 | `fcn3_interp/model.py` | Loads, feeds and measures the real model; shared with `modal_app.py` |
 
-Sophia has no facility Globus Compute endpoint, so it needs one of your own, started on a login node with
-the template above. Crux uses ALCF's endpoint. Set `ALCF_PROJECT` to the allocation to charge, and
+These runs used a personal Globus Compute endpoint on Sophia, started on a login node with the template
+above. Crux uses ALCF's endpoint. Set `ALCF_PROJECT` to the allocation to charge (`Garden-Ai`), and
 `GROUNDHOG_NO_BOOTSTRAP=1` so groundhog does not try to build the Linux-only environment on your laptop.
 
 Build the environment once, in a CPU job on Crux (Sophia then finds it on Eagle):
 
 ```bash
-GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py crux_environment
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py crux_environment
 ```
 
 Download the weights to Eagle and time one ERA5 fetch, also on Crux (fetched ERA5 is not kept):
 
 ```bash
-GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py crux_fetch
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py crux_fetch
 ```
 
 Check the model on one Sophia GPU:
 
 ```bash
-GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py sophia_check
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py sophia_check
 ```
 
 The storm check runs there too. ERA5 around each storm, and the winter cases, come from Crux:
 
 ```bash
-GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py crux_winter -- --out cases/winter.json
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py crux_winter -- --out cases/winter.json
 ```
 
 ```bash
-GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py crux_observed -- --cases cases/tropical.json
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py crux_observed -- --cases cases/tropical.json
 ```
 
 Forecasts and single steps come from Sophia, about 8 GPU-hours for both populations. One script runs
 them one job after another and stops at the first failure; run it again to pick up where it left off:
 
 ```bash
-ALCF_PROJECT=<project> cluster/storm_check_on_sophia.sh
+ALCF_PROJECT=Garden-Ai cluster/storm_check_on_sophia.sh
 ```
 
 A job that stores nothing for 10 minutes (20 for its first result) ends itself, so a hung job does not
@@ -252,7 +252,7 @@ ssh sophia 'qselect -u $USER | xargs -r qdel'
 The verdict is read from what is stored on Eagle, on Crux:
 
 ```bash
-GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py crux_report -- --cases cases/tropical.json
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py crux_report -- --cases cases/tropical.json
 ```
 
 ### Storm signals
@@ -283,28 +283,28 @@ uv run python -m fcn3_interp.storm_states results/best_track/ibtracs.since1980.l
 ```
 
 ```bash
-GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py crux_winter_states
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py crux_winter_states
 ```
 
 Store what ERA5's own storms went on to do, on Crux, for each population. Without it the report
 has no ERA5 outcomes for that population, and says so:
 
 ```bash
-GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py crux_observe -- --states cases/tropical-states.json
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py crux_observe -- --states cases/tropical-states.json
 ```
 
 ```bash
-GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py crux_observe -- --states cases/winter-states.json
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py crux_observe -- --states cases/winter-states.json
 ```
 
 Record them on Sophia, then gather each population's recordings into one file on Eagle:
 
 ```bash
-GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py sophia_record -- --states cases/tropical-states.json
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py sophia_record -- --states cases/tropical-states.json
 ```
 
 ```bash
-GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py crux_gather -- --states cases/tropical-states.json --population tropical
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py crux_gather -- --states cases/tropical-states.json --population tropical
 ```
 
 A recording takes 2.3 MB and a gathered file of 450 storm-states about 1 GB; scoring one takes about ten minutes.
@@ -322,11 +322,11 @@ uv run python -m fcn3_interp.swaps results/storm_signals/tropical.npz cases/trop
 ```
 
 ```bash
-GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py sophia_swap -- --pairs cases/tropical-swaps.json
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py sophia_swap -- --pairs cases/tropical-swaps.json
 ```
 
 ```bash
-GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py crux_swaps -- --pairs cases/tropical-swaps.json
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py crux_swaps -- --pairs cases/tropical-swaps.json
 ```
 
 ```bash
@@ -339,11 +339,11 @@ It swaps each alone, only the broad or only the fine part of what blocks add, an
 Name the set to run it; each set's results are kept apart:
 
 ```bash
-GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py sophia_swap -- --pairs cases/tropical-swaps.json --swaps blocks-0-and-5-apart
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py sophia_swap -- --pairs cases/tropical-swaps.json --swaps blocks-0-and-5-apart
 ```
 
 ```bash
-GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py crux_swaps -- --pairs cases/tropical-swaps.json --swaps blocks-0-and-5-apart
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py crux_swaps -- --pairs cases/tropical-swaps.json --swaps blocks-0-and-5-apart
 ```
 
 A third set, `block-5-fine-part`, narrows to the fine part of what block 5 adds, near the storm's centre and away from it.
@@ -354,7 +354,7 @@ uv run python -m fcn3_interp.swaps --again cases/tropical-swaps.json
 ```
 
 ```bash
-GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py sophia_swap -- --pairs cases/tropical-swaps-paired-again.json --swaps block-5-fine-part
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py sophia_swap -- --pairs cases/tropical-swaps-paired-again.json --swaps block-5-fine-part
 ```
 
 Give the report both of the first two sets' results together.

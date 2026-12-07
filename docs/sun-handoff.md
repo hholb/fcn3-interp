@@ -47,8 +47,9 @@ on Eagle. The README's [Sun intervention](../README.md#sun-intervention) and
 
 ### Before your first run
 
-1. **Your own Sophia endpoint.** Sophia has no facility Globus Compute endpoint, and the one in
-   `cluster_app.py`'s header belongs to the person who wrote this code. Start your own on a
+1. **Your own Sophia endpoint.** These runs used a personal Globus Compute endpoint on Sophia
+   rather than a facility one, and the one in `cluster_app.py`'s header belongs to the person
+   who wrote this code. Start your own on a
    Sophia login node with `cluster/sophia-endpoint-template.yaml.j2` as its template, and put its
    UUID under `[tool.hog.sophia]` in the header of `cluster_app.py`. Run it inside tmux; it dies
    with its terminal.
@@ -63,15 +64,15 @@ on Eagle. The README's [Sun intervention](../README.md#sun-intervention) and
 ### What a run looks like
 
 ```bash
-GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py crux_sun_reference -- --experiment smoke
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py crux_sun_reference -- --experiment smoke
 ```
 
 ```bash
-GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py sophia_sun -- --experiment smoke
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py sophia_sun -- --experiment smoke
 ```
 
 ```bash
-GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py crux_sun_report -- --experiments smoke
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py crux_sun_report -- --experiments smoke
 ```
 
 `sophia_sun` sends one call after another until every forecast is stored. Each call begins
