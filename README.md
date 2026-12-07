@@ -10,33 +10,63 @@ the model the Sun is somewhere it is not and watch what the forecast does. The f
 
 ### Run it
 
-Forecasts run on Modal (one 80 GB GPU per day of start times); analysis runs locally.
+Forecasts run on ALCF: GPU work on Sophia, fetching ERA5 and reporting on Crux, results on Eagle.
+Set up the environment first (see [Running on ALCF](#running-on-alcf)).
+Handing a colleague the work? Start with [docs/sun-handoff.md](docs/sun-handoff.md).
 
-Check the facts the experiment relies on, on the real model:
-
-```bash
-uv run modal run modal_app.py::check
-```
-
-Run an experiment (`smoke`, `one_step`, `nightless`, `block_swap`, `daily_cycle` or `season`):
+Store the ERA5 an experiment is compared against (`smoke`, `one_step`, `nightless`, `block_swap`, `daily_cycle`, `season`, ...):
 
 ```bash
-uv run modal run modal_app.py::main --experiment smoke
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py crux_sun_reference -- --experiment smoke
 ```
 
-Download its forecasts:
+Run its forecasts. The harness sends one call after another (each about 30 minutes of GPU work)
+until every forecast is on Eagle; forecasts already stored are skipped, so run it again after an interruption:
 
 ```bash
-uv run modal volume get --force fcn3-sun-intervention-results smoke results/
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py sophia_sun -- --experiment smoke
 ```
 
-Print what it found:
+Print what it found, or compare repeats' headline numbers:
+
+```bash
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py crux_sun_report -- --experiments smoke
+```
+
+```bash
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py crux_sun_report -- --experiments one_step,one_step_other_noise,one_step_other_days
+```
+
+Before `block_swap`, check that handing chosen blocks a moved Sun works on one forecast:
+
+```bash
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py sophia_sun_blocks_check
+```
+
+The measurements inside the blocks that carry the Sun write JSON under `results/`, in this order
+(`switches` reads what `units` wrote):
+
+```bash
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py sophia_sun_units -- --measurement inside
+```
+
+Leave about 10 minutes between Sophia harness runs: a call sent sooner joins the previous PBS job and
+inherits what is left of its time limit.
+
+The same jobs still run on Modal (`uv run modal run modal_app.py::main --experiment smoke`, and
+`::check`, `::check_blocks`, `::inside`, `::units`, `::switches`, `::ranking`), with results on the
+`fcn3-sun-intervention-results` volume. Forecasts from Modal's H100s and Sophia's A100s are not
+bit-comparable, so keep both sides of a paired experiment on one machine.
+
+To refresh the pages or run the analysis locally, copy an experiment's results from Eagle into `results/`:
+
+```bash
+rsync -a sophia:/lus/eagle/projects/Garden-Ai/<user>/fcn3-results/smoke results/
+```
 
 ```bash
 uv run python -m fcn3_interp.report smoke --results results
 ```
-
-Runs are resumable: forecasts already stored are skipped.
 
 The report to share is [docs/sun-report.html](docs/sun-report.html): what we did and what we found, with figures.
 The full record of every experiment is [docs/sun-intervention-results.html](docs/sun-intervention-results.html).
@@ -65,6 +95,9 @@ uv run python -m fcn3_interp.page_data one_step --results results --page docs/su
 | Module | What it does |
 |---|---|
 | `fcn3_interp/sun.py` | Solar geometry and Sun clocks |
+| `fcn3_interp/sun_edits.py` | Shows the real model the Sun a clock describes |
+| `fcn3_interp/sun_jobs.py` | Fetch, forecast, check and report jobs; called by `cluster_app.py` and `modal_app.py` |
+| `fcn3_interp/sun_unit_jobs.py` | Measurements inside the blocks that carry the Sun |
 | `fcn3_interp/experiment.py` | Which forecasts make up each experiment |
 | `fcn3_interp/rollout.py` | Rolls a forecast forward under a Sun clock |
 | `fcn3_interp/storage.py` | Forecast and reference data on disk |
@@ -76,7 +109,8 @@ uv run python -m fcn3_interp.page_data one_step --results results --page docs/su
 | `fcn3_interp/headline.py` | The few numbers that summarise an experiment, for comparing repeats |
 | `fcn3_interp/report.py` | Prints an experiment's results |
 | `fcn3_interp/page_data.py` | Writes an experiment's numbers into the results page |
-| `modal_app.py` | Cloud entry points |
+| `cluster_app.py` | ALCF entry points (`*_sun*` harnesses) |
+| `modal_app.py` | Modal entry points |
 
 ### Tests
 
@@ -156,7 +190,7 @@ by the whole project.
 | File | What it does |
 |---|---|
 | `cluster_probe.py` | Reports what a compute node can reach: network, storage, GPUs |
-| `cluster_app.py` | The model's environment and its jobs: fetch on Crux, model check and storm forecasts on Sophia |
+| `cluster_app.py` | The model's environment and its jobs: fetch on Crux, model check, Sun and storm forecasts on Sophia |
 | `fcn3_interp/storm_jobs.py` | The storm check's fetch, forecast and report steps; shared with `modal_app.py` |
 | `cluster/torch_harmonics_wheel.py` | Compiles torch-harmonics for Sophia in a CPU-only Modal job |
 | `cluster/sophia-endpoint-template.yaml.j2` | Job template for your own Globus Compute endpoint on Sophia |

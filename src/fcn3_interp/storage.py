@@ -118,8 +118,11 @@ def reference_dataset(
 
 
 def save_reference(reference: xr.Dataset, path: Path) -> None:
+    """Store the reference under its final name only once it is whole, like ``save_run``."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    reference.to_zarr(path, mode="w")
+    unfinished = path.with_name(path.name + ".unfinished")
+    reference.to_zarr(unfinished, mode="w")
+    unfinished.replace(path)
 
 
 def load_reference(root: Path | str, experiment: Experiment) -> xr.Dataset:

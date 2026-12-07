@@ -75,6 +75,13 @@ PAIRS_PER_CALL = 15
 WINTERS_PER_CALL = 3
 # The modules the jobs run; whatever they import from the package is sent with them.
 JOB_MODULES = ("model", "storm_jobs", "signal_jobs")
+SUN_JOB_MODULES = ("sun_jobs",)
+SUN_UNIT_JOB_MODULES = ("sun_unit_jobs",)
+# Minutes of Sun forecasts begun in one call, kept well inside the endpoint's 50 minutes.
+SUN_MINUTES_PER_CALL = 30.0
+# A generous allowance for one model step on a Sophia A100 (measured at 2.06 seconds), so
+# that a long rollout is not taken for a stuck job.
+MINUTES_PER_STEP = 0.05
 # A GPU job that stores nothing for this long is ended, so that one stuck on its node cannot
 # hold a GPU until the time limit. Building the model takes about six minutes and a forecast
 # under one; the endpoint gives the GPU back about three minutes after its job's work ends.
@@ -144,7 +151,7 @@ def _modules_needed_by(package: Path, modules) -> list[str]:
     return sorted(found)
 
 
-def _our_code() -> bytes:
+def _our_code(job_modules: tuple[str, ...] = JOB_MODULES) -> bytes:
     """This repository's package, zipped, read where the job is submitted from.
 
     Groundhog sends only this script, so the package travels with each call.
@@ -157,7 +164,7 @@ def _our_code() -> bytes:
     package = Path(__file__).parent / "src" / "fcn3_interp"
     packed = io.BytesIO()
     with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
-        for module in ("__init__", *_modules_needed_by(package, JOB_MODULES)):
+        for module in ("__init__", *_modules_needed_by(package, job_modules)):
             archive.write(package / f"{module}.py", f"fcn3_interp/{module}.py")
     if packed.tell() > ROOM_FOR_OUR_CODE:
         raise SystemExit(
@@ -384,6 +391,80 @@ def swap_results(code: bytes, pairs: bytes, swaps: str) -> list[dict]:
     return signal_jobs.gathered_swaps(_unpacked(pairs), _results(), swaps)
 
 
+@hog.function(endpoint="crux", walltime="02:00:00")
+def sun_reference(code: bytes, experiment: str) -> bool:
+    """Store the ERA5 an experiment is compared against on Eagle; returns whether it was new."""
+    _with_our_code(code)
+    from fcn3_interp import sun_jobs
+
+    return sun_jobs.store_reference(experiment, _results())
+
+
+@hog.function(endpoint="sophia", walltime="06:00:00")
+def sun_forecasts(code: bytes, experiment: str, minutes: float) -> dict:
+    """Run an experiment's forecasts not yet on Eagle for about ``minutes`` on a Sophia GPU.
+
+    Returns how many were new and how many remain. No forecast is begun so late
+    that it would run past ``minutes``, so the stall clock and the call's limit
+    both allow for the experiment's longest forecast.
+    """
+    _with_our_code(code)
+    from fcn3_interp import sun_jobs
+    from fcn3_interp.experiment import experiment_named
+
+    longest = experiment_named(experiment).steps * MINUTES_PER_STEP
+    stored = _stall_clock(MINUTES_TO_FIRST_RESULT + longest, MINUTES_BETWEEN_RESULTS + longest)
+    return sun_jobs.forecast(experiment, _results(), minutes=max(minutes - longest, 0.0), after_storing=stored)
+
+
+@hog.function(endpoint="crux", walltime="01:00:00")
+def sun_report(code: bytes, experiments: list[str]) -> list[str]:
+    """What one experiment found, or several experiments' headline numbers side by side, from Eagle."""
+    _with_our_code(code)
+    from fcn3_interp import sun_jobs
+
+    return sun_jobs.report_lines(experiments, _results())
+
+
+@hog.function(endpoint="sophia")
+def sun_block_check(code: bytes) -> dict:
+    """Whether handing blocks a different Sun behaves as it must, on one real forecast."""
+    stored = _stall_clock()
+    _with_our_code(code)
+    from fcn3_interp import sun_jobs
+
+    found = sun_jobs.block_swap_facts()
+    stored()
+    return found
+
+
+@hog.function(endpoint="sophia", walltime="02:00:00")
+def sun_unit_measurement(code: bytes, measurement: str, followed: bytes | None = None, starts_every: int = 0) -> dict:
+    """One measurement inside the blocks that carry the Sun, on a Sophia GPU.
+
+    ``measurement`` is ``inside``, ``units``, ``switches`` (which needs what
+    ``units`` found, packed, as ``followed``) or ``ranking``. ``starts_every`` takes every
+    nth single-step start in place of the measurement's own spacing, to make a call shorter.
+    """
+    working = _stall_clock()
+    _with_our_code(code)
+    from fcn3_interp import sun_unit_jobs as jobs
+
+    blocks, hours = list(jobs.SUN_BLOCKS), jobs.SUN_MOVED_HOURS
+
+    def starts(every: int) -> list[str]:
+        return jobs.one_step_starts(starts_every or every)
+
+    measurements = {
+        "inside": lambda: jobs.look_inside_blocks(blocks, starts(3), hours, working),
+        "units": lambda: jobs.follow_sun_units(blocks, starts(3), hours, 6, working),
+        "switches": lambda: jobs.switch_followed_units(_unpacked(followed), starts(6), hours, working),
+        "ranking": lambda: jobs.rank_units_by_what_they_write(blocks, starts(6), hours, working),
+    }
+    found = measurements[measurement]()
+    return {"found": found, "lines": jobs.measurement_lines(measurement, found)}
+
+
 @hog.function(endpoint="crux", walltime="00:10:00")
 def stalled_job(minutes_allowed: float, seconds_stalled: float) -> str:
     """A job that stores nothing, to show that the stall clock ends it."""
@@ -598,3 +679,76 @@ def sophia_steps(cases: str = "cases/tropical.json", limit: int = 12):
     for records in _in_calls(_records(cases, limit), STORMS_PER_CALL):
         new = _trying_again(lambda: window_steps.remote(code, _packed(records), user_endpoint_config=account))
         print(f"{new} new single steps for {', '.join(record['name'] for record in records)}", flush=True)
+
+
+@hog.harness()
+def crux_sun_reference(experiment: str = "smoke"):
+    """Store the ERA5 an experiment is compared against, in a CPU job on Crux."""
+    new = sun_reference.remote(_our_code(SUN_JOB_MODULES), experiment, user_endpoint_config={"account": _project()})
+    print(f"{experiment}: reference {'stored' if new else 'already stored, or taken from its paired experiment'}")
+
+
+@hog.harness()
+def sophia_sun(experiment: str = "smoke", minutes: float = SUN_MINUTES_PER_CALL):
+    """Run an experiment's Sun forecasts on Sophia, a call at a time, until all are on Eagle."""
+    code, account = _our_code(SUN_JOB_MODULES), {"account": _project()}
+    while True:
+        done = _trying_again(lambda: sun_forecasts.remote(code, experiment, minutes, user_endpoint_config=account))
+        print(f"{experiment}: {done['new']} new forecasts, {done['remaining']} to go", flush=True)
+        if done["remaining"] == 0:
+            return
+        if done["new"] == 0:
+            raise SystemExit(
+                "A call stored nothing: its --minutes, less the experiment's longest forecast, ran out before the "
+                "first forecast. Raise --minutes, and check the call's stderr for a slow model build."
+            )
+
+
+@hog.harness()
+def crux_sun_report(experiments: str = "smoke"):
+    """Print what an experiment found; with several, comma-separated, compare their headline numbers."""
+    lines = sun_report.remote(
+        _our_code(SUN_JOB_MODULES), experiments.split(","), user_endpoint_config={"account": _project()}
+    )
+    print("\n".join(lines))
+
+
+@hog.harness()
+def sophia_sun_blocks_check():
+    """Check on one forecast that handing chosen blocks a moved Sun works as the block experiment needs."""
+    found = sun_block_check.remote(_our_code(SUN_JOB_MODULES), user_endpoint_config={"account": _project()})
+    print(json.dumps(found, indent=2))
+
+
+def _sun_measurement_file(measurement: str) -> str:
+    names = {"inside": "inside_blocks", "units": "sun_units", "switches": "unit_switches", "ranking": "unit_ranking"}
+    return f"results/{names[measurement]}.json"
+
+
+@hog.harness()
+def _what_switches_needs(followed_file: str) -> bytes:
+    """The followed units with only what choosing them needs, packed: a call has little room."""
+    blocks = json.loads(Path(followed_file).read_text())["blocks"]
+    needed = ("unit", "rises_with_sun", "activity")
+    return _packed({"blocks": {block: [{key: unit[key] for key in needed} for unit in units] for block, units in blocks.items()}})
+
+
+@hog.harness()
+def sophia_sun_units(measurement: str = "inside", out: str = "", followed: str = "", starts_every: int = 0):
+    """Measure inside the blocks that carry the Sun, on Sophia, and write what was found here.
+
+    In order: ``inside``, ``units``, ``switches`` (reads what ``units`` wrote, or ``--followed``), ``ranking``.
+    A call must finish inside the endpoint's 50 minutes; if one is cut off, ``--starts-every 12``
+    (or larger) measures on fewer starts.
+    """
+    out = out or _sun_measurement_file(measurement)
+    followed = followed or _sun_measurement_file("units")
+    chosen = _what_switches_needs(followed) if measurement == "switches" else None
+    found = _trying_again(
+        lambda: sun_unit_measurement.remote(
+            _our_code(SUN_UNIT_JOB_MODULES), measurement, chosen, starts_every, user_endpoint_config={"account": _project()}
+        )
+    )
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    Path(out).write_text(json.dumps(found["found"], indent=2))
+    print("\n".join([*found["lines"], f"Written to {out}"]))
