@@ -11,3 +11,6 @@ wheels/
 
 # Downloaded forecasts
 results/
+
+# Compiled packages built for the cluster
+cluster/wheels/

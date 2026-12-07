@@ -52,20 +52,21 @@ def _on_host(data) -> np.ndarray:
     return data.get() if hasattr(data, "get") else np.asarray(data)
 
 
-def diagnostics(state: xr.DataArray, variables: Sequence[str], thinning: int) -> xr.DataArray:
-    """The fields we keep from one forecast step, as a plain in-memory array."""
-    every_nth = slice(None, None, thinning)
-    kept = (
-        state.sel(variable=list(variables))
-        .isel(lat=every_nth, lon=every_nth)
-        .transpose(*STATE_DIMS)
-    )
+def in_memory(kept: xr.DataArray) -> xr.DataArray:
+    """Part of one forecast step as a plain in-memory array."""
+    kept = kept.transpose(*STATE_DIMS)
     dims = STATE_DIMS[1:]
     return xr.DataArray(
         _on_host(kept.data)[0],
         dims=dims,
         coords={dim: kept[dim].values for dim in dims},
     )
+
+
+def diagnostics(state: xr.DataArray, variables: Sequence[str], thinning: int) -> xr.DataArray:
+    """The fields we keep from one forecast step, on every nth grid point."""
+    every_nth = slice(None, None, thinning)
+    return in_memory(state.sel(variable=list(variables)).isel(lat=every_nth, lon=every_nth))
 
 
 def run_forecast(

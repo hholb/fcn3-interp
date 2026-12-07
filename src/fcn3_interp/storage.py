@@ -39,8 +39,11 @@ def reference_path(root: Path | str, experiment_name: str) -> Path:
 
 
 def save_run(result: xr.DataArray, path: Path) -> None:
+    """Store a forecast under its final name only once it is whole, so a job cut off mid-write leaves nothing that looks stored."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    result.to_dataset(name="forecast").to_zarr(path, mode="w")
+    unfinished = path.with_name(path.name + ".unfinished")
+    result.to_dataset(name="forecast").to_zarr(unfinished, mode="w")
+    unfinished.replace(path)
 
 
 def _load_run(path: Path, variables: Sequence[str]) -> xr.DataArray:

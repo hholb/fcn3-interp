@@ -1,7 +1,8 @@
-"""Run Sun-intervention forecasts on cloud GPUs.
+"""Run forecasts on cloud GPUs: the Sun intervention and the storm-deepening check.
 
     uv run modal run modal_app.py::check
     uv run modal run modal_app.py::main --experiment smoke
+    uv run modal run modal_app.py::storms --limit 1 --members 2
 """
 
 from contextlib import contextmanager
@@ -43,7 +44,19 @@ from fcn3_interp.inside import (
     write_destinations,
     write_pieces,
 )
+from fcn3_interp.cases import case_from, first_of_each_kind, load_cases, record_of, save_cases
+from fcn3_interp import storm_jobs
+from fcn3_interp.model import (
+    LEVELS_DECODED_AT_A_TIME,
+    era5_fields,
+    fact_lines,
+    load_model,
+    model_facts,
+    network_of,
+    starting_state,
+)
 from fcn3_interp.rollout import run_forecast
+from fcn3_interp.storm_check import FORECAST_STEPS, MEMBERS
 from fcn3_interp.storage import (
     reference_dataset,
     reference_leads,
@@ -113,28 +126,6 @@ image = (
 )
 
 
-def _load_model():
-    from earth2studio.models.px import FCN3
-
-    return FCN3.load_model(FCN3.load_default_package()).to("cuda")
-
-
-def _era5(time, variable, lead_time=np.array([np.timedelta64(0, "h")]), device="cpu"):
-    from earth2studio.data import ARCO_ERA5, fetch_data
-
-    return fetch_data(
-        ARCO_ERA5(verbose=False),
-        time=np.asarray(time),
-        variable=np.asarray(variable),
-        lead_time=lead_time,
-        device=device,
-    )
-
-
-def _initial_state(model, start: np.datetime64):
-    return _era5([start], model.variables, device="cuda")
-
-
 @contextmanager
 def _sun_seen_as(clock: SunClock):
     """Hand the model the Sun field this clock shows it.
@@ -161,15 +152,10 @@ def _sun_seen_as(clock: SunClock):
         raise RuntimeError("The model did not compute the Sun through the edited function")
 
 
-def _network(model):
-    """The network inside the model's wrappers: the part with the processing blocks."""
-    return next(module for module in model.modules() if hasattr(module, "n_aux_chans"))
-
-
 def _what_blocks_are_shown(model, initial_state, run: Run):
     """The encoded Sun, terrain and noise that every block receives during one forecast."""
     captured = []
-    watching = _network(model).aux_encoder.register_forward_hook(
+    watching = network_of(model).aux_encoder.register_forward_hook(
         lambda module, inputs, output: captured.append(output.detach().clone())
     )
     try:
@@ -197,7 +183,7 @@ def _blocks_shown(model, shown, blocks: frozenset[int]):
         replaced[..., -channels:, :, :] = shown.reshape(replaced[..., -channels:, :, :].shape)
         return (replaced,)
 
-    network = _network(model)
+    network = network_of(model)
     hooks = [network.blocks[block].register_forward_pre_hook(shown_instead) for block in sorted(blocks)]
     try:
         yield
@@ -234,7 +220,7 @@ def _forecast_from(model, experiment: Experiment, start: np.datetime64) -> int:
         if not (path := run_path(RESULTS_DIR, experiment.name, run)).exists()
     ]
     if pending:
-        initial_state = _initial_state(model, start)
+        initial_state = starting_state(model, start)
     encodings = {}
     for run, path in pending:
         with _sun_seen_as(run.clock), _sun_by_block(model, initial_state, run, encodings):
@@ -247,7 +233,7 @@ def _forecast_from(model, experiment: Experiment, start: np.datetime64) -> int:
 def forecast_starts(experiment_name: str, starts: list[str]) -> int:
     """Run an experiment's forecasts from several start times on one GPU."""
     experiment = experiment_named(experiment_name)
-    model = _load_model()
+    model = load_model()
     return sum(_forecast_from(model, experiment, np.datetime64(start)) for start in starts)
 
 
@@ -255,8 +241,8 @@ def forecast_starts(experiment_name: str, starts: list[str]) -> int:
 def fetch_reference(experiment_name: str) -> None:
     """Store ERA5 2 m temperature and the land mask the analysis compares against."""
     experiment = experiment_named(experiment_name)
-    era5_t2m = _era5(experiment.starts, ["t2m"], lead_time=reference_leads(experiment))
-    land_fraction = _era5(experiment.starts[:1], ["lsm"])
+    era5_t2m = era5_fields(experiment.starts, ["t2m"], lead_time=reference_leads(experiment))
+    land_fraction = era5_fields(experiment.starts[:1], ["lsm"])
     save_reference(
         reference_dataset(era5_t2m, land_fraction, experiment.thinning),
         reference_path(RESULTS_DIR, experiment.name),
@@ -264,76 +250,19 @@ def fetch_reference(experiment_name: str) -> None:
     results.commit()
 
 
-def _sun_disagreement(start: np.datetime64, lat, lon) -> float:
-    """Largest difference between our Sun and the one the model computes."""
-    from datetime import timezone
-
-    from makani.third_party.climt.zenith_angle import cos_zenith_angle
-
-    utc_start = start.astype("datetime64[s]").item().replace(tzinfo=timezone.utc)
-    theirs = cos_zenith_angle([utc_start], *np.meshgrid(lon, lat))[0]
-    return float(np.abs(cos_zenith(start, lat, lon) - theirs).max())
-
-
-def _gpu_gb_in_use() -> float:
-    """Memory held on the GPU, read from the device.
-
-    Earth2Studio replaces PyTorch's allocator with a pooled one, which keeps what
-    it has claimed and does not support PyTorch's own peak counters.
-    """
-    import torch
-
-    free, total = torch.cuda.mem_get_info()
-    return (total - free) / 2**30
-
-
 @app.function(image=image, gpu=GPU, volumes=VOLUMES, timeout=HOUR)
-def check_model() -> dict:
-    """Facts the experiment relies on, measured on the real model."""
-    import json
-    import time
-
-    import earth2studio.models.px.fcn3 as fcn3_module
-    from earth2studio.models.px import FCN3
-
-    package = FCN3.load_default_package()
-    config = json.loads(Path(package.get("config.json")).read_text())
-    model = FCN3.load_model(package).to("cuda")
-    network = next(m for m in model.modules() if hasattr(m, "n_aux_chans"))
-
-    start = np.datetime64("2020-07-15T03")
-    initial_state = _initial_state(model, start)
-    control = Run(start, TRUE_SUN, member=0, steps=1, thinning=1)
-    first = run_forecast(model, initial_state, control)
-
-    tick = time.perf_counter()
-    repeat = run_forecast(model, initial_state, control)
-    seconds_per_step = time.perf_counter() - tick
-    other_member = run_forecast(model, initial_state, replace(control, member=1))
-
-    def largest_t2m_difference(other) -> float:
-        return float(np.abs(first.sel(variable="t2m") - other.sel(variable="t2m")).max())
-
-    return {
-        "config": {key: config.get(key) for key in ("pos_embed", "add_grid", "add_zenith", "num_layers")},
-        "auxiliary_input_channels": int(network.n_aux_chans),
-        "auxiliary_latent_channels": int(network.aux_embed_dim),
-        "fast_convolutions_available": bool(fcn3_module._cuda_extension_available),
-        "seconds_per_step": seconds_per_step,
-        "gpu_gb_in_use": _gpu_gb_in_use(),
-        "same_seed_max_t2m_difference_K": largest_t2m_difference(repeat),
-        "other_seed_max_t2m_difference_K": largest_t2m_difference(other_member),
-        "sun_max_disagreement": _sun_disagreement(start, first.lat.values, first.lon.values),
-    }
+def check_model(pooled_memory: bool, levels_at_a_time: int, compare_with_shipped: bool) -> dict:
+    """Facts the experiments rely on, measured on the real model."""
+    return model_facts(pooled_memory, levels_at_a_time, compare_with_shipped)
 
 
 @app.function(image=image, gpu=GPU, volumes=VOLUMES, timeout=HOUR)
 def check_block_swap() -> dict:
     """Whether handing blocks a different Sun behaves as it must, on one real forecast."""
-    model = _load_model()
-    network = _network(model)
+    model = load_model()
+    network = network_of(model)
     start = np.datetime64("2020-07-15T03")
-    initial_state = _initial_state(model, start)
+    initial_state = starting_state(model, start)
     moved = ShiftedSun(hours=3)
     every_block = frozenset(range(len(network.blocks)))
     whole_globe = frozenset(i for i, block in enumerate(network.blocks) if hasattr(block, "global_conv"))
@@ -443,7 +372,7 @@ def _on_internal_grid(field: np.ndarray, lat: np.ndarray, lon: np.ndarray) -> np
 
 
 def _land_fraction(start: str) -> np.ndarray:
-    return np.asarray(_era5([np.datetime64(start)], ["lsm"]).values)[0, 0, 0]
+    return np.asarray(era5_fields([np.datetime64(start)], ["lsm"]).values)[0, 0, 0]
 
 
 def _tally_changes(model, blocks: list[int], starts: list[str], moved: SunClock, land_fraction, layers):
@@ -454,7 +383,7 @@ def _tally_changes(model, blocks: list[int], starts: list[str], moved: SunClock,
     """
     import torch
 
-    network = _network(model)
+    network = network_of(model)
     tallies = {block: {layer: Tally() for layer in layers} for block in blocks}
     sun_encoding = Tally()
 
@@ -465,7 +394,7 @@ def _tally_changes(model, blocks: list[int], starts: list[str], moved: SunClock,
         return tensor.float().reshape(tensor.shape[-3], -1)
 
     for start in (np.datetime64(start) for start in starts):
-        initial_state = _initial_state(model, start)
+        initial_state = starting_state(model, start)
         under_true_sun = Run(start, TRUE_SUN, member=0, steps=1, thinning=1)
         shown_moved = _what_blocks_are_shown(model, initial_state, replace(under_true_sun, clock=moved))
         shown_true = _what_blocks_are_shown(model, initial_state, under_true_sun)
@@ -498,7 +427,7 @@ def _tally_changes(model, blocks: list[int], starts: list[str], moved: SunClock,
 @app.function(image=image, gpu=GPU, volumes=VOLUMES, timeout=2 * HOUR)
 def look_inside_blocks(blocks: list[int], starts: list[str], hours: int) -> dict:
     """How three layers of each chosen block change when that block alone gets the moved Sun."""
-    model = _load_model()
+    model = load_model()
     tallies, sun_encoding, grid = _tally_changes(
         model, blocks, starts, ShiftedSun(hours=hours), _land_fraction(starts[0]), LAYERS
     )
@@ -530,8 +459,8 @@ def _what_a_unit_writes(block_module, unit: int) -> np.ndarray:
 @app.function(image=image, gpu=GPU, volumes=VOLUMES, timeout=2 * HOUR)
 def follow_sun_units(blocks: list[int], starts: list[str], hours: int, units_per_block: int) -> dict:
     """What the few units that carry the Sun do: when they read it, how they respond, where they write."""
-    model = _load_model()
-    network = _network(model)
+    model = load_model()
+    network = network_of(model)
     land_fraction = _land_fraction(starts[0])
     around = ("before_nonlinearity", "after_nonlinearity")
     tallies, _, grid = _tally_changes(model, blocks, starts[::4], ShiftedSun(hours=hours), land_fraction, around)
@@ -549,7 +478,7 @@ def follow_sun_units(blocks: list[int], starts: list[str], hours: int, units_per
     lat, lon, area = gaussian_grid(*grid)
     land = (_on_internal_grid(land_fraction, lat, lon) > 0.5).reshape(-1)
     for start in (np.datetime64(start) for start in starts):
-        initial_state = _initial_state(model, start)
+        initial_state = starting_state(model, start)
         with _recording(network, blocks) as record:
             run_forecast(model, initial_state, Run(start, TRUE_SUN, member=0, steps=1, thinning=1))
         for block in blocks:
@@ -608,8 +537,8 @@ def switch_units(choices: list[dict], starts: list[str], hours: int) -> dict:
     model sees the moved Sun, and only the chosen units are held at their
     true-Sun activity.
     """
-    model = _load_model()
-    network = _network(model)
+    model = load_model()
+    network = network_of(model)
     moved = ShiftedSun(hours=hours)
     blocks = sorted({block for choice in choices for block, _ in choice["units"]})
     every_unit = [pair for choice in choices for pair in choice["units"]]
@@ -626,7 +555,7 @@ def switch_units(choices: list[dict], starts: list[str], hours: int) -> dict:
     whole_sums = {region: ShareSums() for region in REGIONS}
 
     for position, start in enumerate(np.datetime64(start) for start in starts):
-        initial_state = _initial_state(model, start)
+        initial_state = starting_state(model, start)
         under_true_sun = Run(start, TRUE_SUN, member=0, steps=1, thinning=4)
         under_moved_sun = replace(under_true_sun, clock=moved)
 
@@ -705,8 +634,8 @@ def rank_units_by_what_they_write(blocks: list[int], starts: list[str], hours: i
     """
     import torch
 
-    model = _load_model()
-    network = _network(model)
+    model = load_model()
+    network = network_of(model)
     moved = ShiftedSun(hours=hours)
     weights = {block: _write_weights(network.blocks[block]) for block in blocks}
     land_fraction = _land_fraction(starts[0])
@@ -715,7 +644,7 @@ def rank_units_by_what_they_write(blocks: list[int], starts: list[str], hours: i
 
     def add_to_rankings(start: np.datetime64) -> None:
         """Rank from one start. Its large tensors are released when this returns."""
-        initial_state = _initial_state(model, start)
+        initial_state = starting_state(model, start)
         _, _, _, true_activity, moved_activity = _true_and_moved(model, network, blocks, initial_state, start, moved)
         area = torch.as_tensor(
             gaussian_grid(*true_activity[blocks[0]].shape[-2:])[2], dtype=torch.float32, device="cuda"
@@ -736,7 +665,7 @@ def rank_units_by_what_they_write(blocks: list[int], starts: list[str], hours: i
     whole_sums = {region: ShareSums() for region in REGIONS}
 
     for position, start in enumerate(np.datetime64(start) for start in starts):
-        initial_state = _initial_state(model, start)
+        initial_state = starting_state(model, start)
         t2m, control, whole, true_activity, moved_activity = _true_and_moved(
             model, network, blocks, initial_state, start, moved
         )
@@ -811,6 +740,78 @@ def units(out: str = "results/sun_units.json") -> None:
     print("\n".join(unit_lines(found["blocks"])))
 
 
+@app.function(image=image, gpu=GPU, volumes=VOLUMES, timeout=12 * HOUR)
+def forecast_storms(records: list[dict], members: int, steps: int) -> int:
+    """Forecast each storm from 24 hours before its window, keeping the fields around it."""
+    return storm_jobs.forecast_storms(records, RESULTS_DIR, members, steps, after_storing=results.commit)
+
+
+@app.function(image=image, gpu=GPU, volumes=VOLUMES, timeout=12 * HOUR)
+def step_through_windows(records: list[dict]) -> int:
+    """Take one step from each 6-hourly state inside each storm's window."""
+    return storm_jobs.step_through_windows(records, RESULTS_DIR, after_storing=results.commit)
+
+
+@app.function(image=image, volumes=VOLUMES, timeout=4 * HOUR)
+def fetch_observed_storms(records: list[dict], steps: int) -> int:
+    """Store ERA5's fields around each storm over the forecast period; returns how many were new."""
+    return storm_jobs.store_observed(records, RESULTS_DIR, steps, after_storing=results.commit)
+
+
+@app.function(image=image, volumes=VOLUMES, timeout=4 * HOUR, memory=16384)
+def find_winter_cases(first_day: str, last_day: str, count: int) -> list[dict]:
+    """Follow every low over the northern oceans through a winter and draw the cases from them."""
+    return storm_jobs.winter_case_records([(first_day, last_day)], count)
+
+
+def _records(cases_file: str, limit: int) -> list[dict]:
+    """The cases in a file, or with a limit the first so many of each kind."""
+    cases = load_cases(cases_file)
+    return [record_of(case) for case in (first_of_each_kind(cases, limit) if limit else cases)]
+
+
+def _dealt(records: list[dict], workers: int) -> list[list[dict]]:
+    """Share cases between workers, one hand each."""
+    return [hand for hand in (records[worker::workers] for worker in range(workers)) if hand]
+
+
+@app.local_entrypoint()
+def storms_observed(cases: str = "cases/tropical.json", steps: int = FORECAST_STEPS, limit: int = 0) -> None:
+    stored = fetch_observed_storms.remote(_records(cases, limit), steps)
+    print(f"ERA5 fields stored for {stored} more storms")
+
+
+@app.local_entrypoint()
+def storms(
+    cases: str = "cases/tropical.json",
+    members: int = MEMBERS,
+    steps: int = FORECAST_STEPS,
+    limit: int = 0,
+    workers: int = 4,
+) -> None:
+    hands = _dealt(_records(cases, limit), workers)
+    new = sum(forecast_storms.map(hands, [members] * len(hands), [steps] * len(hands)))
+    print(f"{new} new forecasts stored")
+
+
+@app.local_entrypoint()
+def storm_steps(cases: str = "cases/tropical.json", limit: int = 12, workers: int = 4) -> None:
+    hands = _dealt(_records(cases, limit), workers)
+    print(f"{sum(step_through_windows.map(hands))} new single steps stored")
+
+
+@app.local_entrypoint()
+def winter(
+    out: str = "cases/winter.json",
+    first_day: str = "2023-12-01",
+    last_day: str = "2024-02-29",
+    count: int = 24,
+) -> None:
+    cases = [case_from(record) for record in find_winter_cases.remote(first_day, last_day, count)]
+    save_cases(cases, out)
+    print(f"{len(cases)} winter cases written to {out}")
+
+
 @app.local_entrypoint()
 def check_blocks() -> None:
     for name, value in check_block_swap.remote().items():
@@ -818,9 +819,20 @@ def check_blocks() -> None:
 
 
 @app.local_entrypoint()
-def check() -> None:
-    for name, value in check_model.remote().items():
-        print(f"{name}: {value}")
+def check(
+    gpu: str = GPU,
+    pooled_memory: bool = True,
+    levels_at_a_time: int = LEVELS_DECODED_AT_A_TIME,
+    compare_with_shipped: bool = False,
+) -> None:
+    """Measure the model on a chosen GPU.
+
+    ``--no-pooled-memory`` reports the exact memory peak and where it falls.
+    ``--compare-with-shipped`` also runs the model as shipped, which needs an
+    80 GB GPU, and reports how far decoding the levels in batches moves the forecast.
+    """
+    measured = check_model.with_options(gpu=gpu).remote(pooled_memory, levels_at_a_time, compare_with_shipped)
+    print("\n".join(fact_lines(measured)))
 
 
 @app.local_entrypoint()
