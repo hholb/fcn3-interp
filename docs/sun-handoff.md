@@ -80,7 +80,7 @@ forecasts for about 30 minutes and returns. These limits are why:
 - **Calls must finish within 50 minutes.** The Sophia endpoint ends any task that runs longer.
 - **A stuck job ends itself.** A call that stores nothing for 12 minutes at first, or 10 after
   that (plus the experiment's longest forecast), exits so it does not hold a GPU. A stalled
-  call is sent again, up to three times.
+  call is tried up to three times in all.
 - **Wait about 10 minutes between harness runs.** A call sent while the previous PBS job is
   still alive runs inside it and gets what is left of its time limit.
 - **Stop a run** with Ctrl-C, then `ssh sophia 'qselect -u $USER | xargs -r qdel'`. After
@@ -95,10 +95,11 @@ forecasts for about 30 minutes and returns. These limits are why:
 | Forecasts made on Modal so far (`one_step`, its two repeats, `nightless`, `block_swap`) | Modal volume `fcn3-sun-intervention-results` in the original author's workspace |
 | Unit measurements (`inside_blocks.json`, `sun_units.json`, `unit_switches.json`, `unit_ranking.json`) | `results/` on the original author's laptop; ask for a copy |
 
-**Do not pair new ALCF forecasts with the Modal ones.** H100 and A100 forecasts differ in the
-last bits, which shows up in comparisons between runs. Experiments with `paired_with="one_step"`
-(`nightless`, `block_swap`) compare against `one_step`, so rerun `one_step` on Sophia first
-(about 1 GPU-hour).
+**Do not pair new forecasts with the stored Modal ones.** H100 and A100 forecasts differ in the
+last bits, and the stored Modal forecasts were made before the model decoded its pressure levels
+in batches (one field moves by a rounding unit). Both show up in comparisons between runs.
+Experiments with `paired_with="one_step"` (`nightless`, `block_swap`) compare against `one_step`,
+so rerun `one_step` first on the machine you will use (about 1 GPU-hour on Sophia).
 
 ## How the code fits together
 
@@ -113,7 +114,8 @@ report.py ...   analysis: daily_cycle, response, night, blocks, headline
 ```
 
 Jobs know nothing about the service that runs them. `cluster_app.py` sends the package zipped
-with each call (it must stay under 75 KB zipped). Its harnesses run on your laptop without the
+with each call; a call's whole command, this script included, must stay under 128 KB, which the
+harnesses check before sending. Its harnesses run on your laptop without the
 package's dependencies, so they must not import `fcn3_interp`.
 
 ## Adding a new Sun

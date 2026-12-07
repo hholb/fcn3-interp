@@ -6,13 +6,14 @@ None of them knows which service submitted it.
 """
 
 from collections.abc import Callable, Sequence
+from itertools import groupby
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
 from fcn3_interp.cases import case_from, record_of
-from fcn3_interp.experiment import Experiment, runs_from
+from fcn3_interp.experiment import Experiment, Run, runs_from
 from fcn3_interp.lows import lows_followed, winter_cases
 from fcn3_interp.model import era5_fields, load_model, starting_state
 from fcn3_interp.rollout import in_memory
@@ -58,23 +59,33 @@ def store_observed(
     return new
 
 
-def _forecast_what_is_missing(model, experiment: Experiment, box: Box, root: Path | str, after_storing) -> int:
-    """Run one storm's forecasts that are not stored yet; returns how many."""
-    new = 0
-    for start in experiment.starts:
-        pending = [
-            (run, path)
-            for run in runs_from(experiment, start)
-            if not (path := run_path(root, experiment.name, run)).exists()
-        ]
-        if not pending:
-            continue
+def _missing(experiment: Experiment, root: Path | str) -> list[tuple[Run, Path]]:
+    """One storm's forecasts that are not stored yet, with where each goes, in start order."""
+    return [
+        (run, path)
+        for start in experiment.starts
+        for run in runs_from(experiment, start)
+        if not (path := run_path(root, experiment.name, run)).exists()
+    ]
+
+
+def _forecast_missing(model, missing: list[tuple[Run, Path]], box: Box, after_storing) -> int:
+    """Run one storm's missing forecasts, fetching each start once; returns how many."""
+    for start, runs in groupby(missing, key=lambda pair: pair[0].start):
         state = starting_state(model, start)
-        for run, path in pending:
+        for run, path in runs:
             save_run(storm_forecast(model, state, run, box), path)
             after_storing()
-        new += len(pending)
-    return new
+    return len(missing)
+
+
+def _forecast_storms_missing(work: list[tuple[Box, list[tuple[Run, Path]]]], after_storing) -> int:
+    """Build the model only if some storm has forecasts missing, then run them."""
+    work = [(box, missing) for box, missing in work if missing]
+    if not work:
+        return 0
+    model = load_model()
+    return sum(_forecast_missing(model, missing, box, after_storing) for box, missing in work)
 
 
 def forecast_storms(
@@ -85,11 +96,9 @@ def forecast_storms(
     after_storing: Callable[[], None] = _nothing_more,
 ) -> int:
     """Forecast each storm from 24 hours before its window, keeping the fields around it."""
-    model = load_model()
     cases = [case_from(record) for record in records]
-    return sum(
-        _forecast_what_is_missing(model, forecasts_for(case, members, steps), case.box, root, after_storing)
-        for case in cases
+    return _forecast_storms_missing(
+        [(case.box, _missing(forecasts_for(case, members, steps), root)) for case in cases], after_storing
     )
 
 
@@ -97,11 +106,8 @@ def step_through_windows(
     records: Sequence[dict], root: Path | str, after_storing: Callable[[], None] = _nothing_more
 ) -> int:
     """Take one step from each 6-hourly state inside each storm's window."""
-    model = load_model()
     cases = [case_from(record) for record in records]
-    return sum(
-        _forecast_what_is_missing(model, single_steps_for(case), case.box, root, after_storing) for case in cases
-    )
+    return _forecast_storms_missing([(case.box, _missing(single_steps_for(case), root)) for case in cases], after_storing)
 
 
 def _thinned_north(field):

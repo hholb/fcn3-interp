@@ -139,7 +139,7 @@ def gaps_for(outcome: str) -> dict[str, str]:
 
 
 def _room_for_labels(table: pd.DataFrame) -> int:
-    return max(LABEL_ROOM, *map(len, pd.unique(table.swap)))
+    return max([LABEL_ROOM, *map(len, pd.unique(table.swap))])
 
 
 def share_lines(table: pd.DataFrame, gaps: dict[str, str], room: int) -> list[str]:

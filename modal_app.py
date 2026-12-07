@@ -177,8 +177,8 @@ def _dealt(records: list[dict], workers: int) -> list[list[dict]]:
 
 
 @app.local_entrypoint()
-def storms_observed(cases: str = "cases/tropical.json", steps: int = FORECAST_STEPS, limit: int = 0) -> None:
-    stored = fetch_observed_storms.remote(_records(cases, limit), steps)
+def storms_observed(cases: str = "cases/tropical.json", limit: int = 0) -> None:
+    stored = fetch_observed_storms.remote(_records(cases, limit), FORECAST_STEPS)
     print(f"ERA5 fields stored for {stored} more storms")
 
 
@@ -186,12 +186,12 @@ def storms_observed(cases: str = "cases/tropical.json", steps: int = FORECAST_ST
 def storms(
     cases: str = "cases/tropical.json",
     members: int = MEMBERS,
-    steps: int = FORECAST_STEPS,
     limit: int = 0,
     workers: int = 4,
 ) -> None:
+    """Forecast the storms. Stored forecasts are not named by length, so every run uses the check's own."""
     hands = _dealt(_records(cases, limit), workers)
-    new = sum(forecast_storms.map(hands, [members] * len(hands), [steps] * len(hands)))
+    new = sum(forecast_storms.map(hands, [members] * len(hands), [FORECAST_STEPS] * len(hands)))
     print(f"{new} new forecasts stored")
 
 

@@ -215,10 +215,20 @@ def gathered_path(root: Path | str, population: str) -> Path:
     return Path(root) / STUDY / f"{population}.npz"
 
 
-def gather_recordings(records: Sequence[dict], root: Path | str, population: str) -> int:
-    """Put a population's recordings in one file, with what the model's storm did; returns how many."""
+def gathered_part_path(root: Path | str, population: str, part: int) -> Path:
+    return Path(root) / STUDY / f"{population}.part-{part}.npz"
+
+
+def gather_recordings(records: Sequence[dict], root: Path | str, population: str, part: int | None = None) -> int:
+    """Put a population's recordings in one file, with what the model's storm did; returns how many.
+
+    With ``part``, these records' recordings go to a part file of their own,
+    for ``merge_gathered`` to join; a part with no recordings writes nothing.
+    """
     pairs = [(state_from(record), record) for record in records if record["population"] == population]
     pairs = [(state, record) for state, record in pairs if recording_path(root, state).exists()]
+    if not pairs and part is not None:
+        return 0
     if not pairs:
         raise FileNotFoundError(f"No {population} recordings under {Path(root) / STUDY}; record them first")
     stored = [state for state, _ in pairs]
@@ -230,7 +240,7 @@ def gather_recordings(records: Sequence[dict], root: Path | str, population: str
         ]
     )
     np.savez(
-        gathered_path(root, population),
+        gathered_path(root, population) if part is None else gathered_part_path(root, population, part),
         name=np.array([state.name for state in stored]),
         blocks=np.stack([recording.blocks for recording in recordings]),
         inputs=np.stack([recording.inputs for recording in recordings]),
@@ -239,6 +249,25 @@ def gather_recordings(records: Sequence[dict], root: Path | str, population: str
         **{column: did[column].to_numpy() for column in did},
     )
     return len(stored)
+
+
+def merge_gathered(root: Path | str, population: str, parts: int) -> int:
+    """Join a population's gathered parts into its one file, and remove the parts; returns how many recordings."""
+    paths = [path for part in range(parts) if (path := gathered_part_path(root, population, part)).exists()]
+    if not paths:
+        raise FileNotFoundError(f"No {population} recordings under {Path(root) / STUDY}; record them first")
+    loaded = []
+    for path in paths:
+        with np.load(path) as part:
+            loaded.append({key: part[key] for key in part})
+    merged = {
+        key: loaded[0][key] if key == "input_variables" else np.concatenate([part[key] for part in loaded])
+        for key in loaded[0]
+    }
+    np.savez(gathered_path(root, population), **merged)
+    for path in paths:
+        path.unlink()
+    return len(merged["name"])
 
 
 # Sea level pressure may differ by this much, in Pa, when a storm is given back its own additions.

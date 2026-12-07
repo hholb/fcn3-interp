@@ -52,10 +52,12 @@ packages outside the functions that run on the cluster.
 import json
 import os
 from pathlib import Path
+import time
 
 import groundhog_hpc as hog
 
-# Downloads are kept on Eagle, so a CPU job can fetch what a GPU job will use.
+# The model's weights are kept on Eagle, so a CPU job can fetch what a GPU job will use. Fetched
+# ERA5 is not kept: see ``_with_our_code``.
 DOWNLOADS = "/lus/eagle/projects/Garden-Ai/{user}/earth2studio"
 # Results are kept there too; a job returns only counts and the report's lines.
 RESULTS = "/lus/eagle/projects/Garden-Ai/{user}/fcn3-results"
@@ -65,9 +67,9 @@ MEMBERS = 8
 # endpoint ends any call that has not returned in 50 minutes (its ``idle_heartbeats_hard``).
 # Calls that follow each other share one job, so a job's time limit has to cover them all.
 STORMS_PER_CALL = 8
-# Storm-states recorded in one call. The trial took about 5 seconds each; at three times that
-# a call would still return inside the endpoint's 50 minutes.
-STATES_PER_CALL = 150
+# Storm-states sent in one call. Recording took about 5 seconds each, well inside the endpoint's
+# 50 minutes; the number is set by what fits in one call's command (see ``_sent``).
+STATES_PER_CALL = 100
 # Pairs of storms swapped in one call. The larger set of swaps takes about 90 seconds a pair;
 # at twice that a call would still return inside the endpoint's 50 minutes.
 PAIRS_PER_CALL = 15
@@ -93,8 +95,20 @@ ATTEMPTS_PER_CALL = 3
 STALLED = "Nothing was stored"
 PROCESSOR_THREADS = 8
 _WHERE = ("name", "population", "time", "lat", "lon")
-# Zipped bytes of our package that fit beside the rest of a call, with some to spare.
-ROOM_FOR_OUR_CODE = 75_000
+# A call reaches the node as one shell command argument, which Linux caps at this many bytes.
+ONE_ARGUMENT = 131_072
+# What groundhog's shell template adds around this script and the arguments (measured at 10.7 KB).
+TEMPLATE_BYTES = 11_000
+# Calls sent back to back run in one PBS job and share its time limit. Before a call that might
+# outlast it, the harness waits this long, so the endpoint gives the GPU back and starts a new job.
+SECONDS_FOR_THE_GPU_TO_BE_RETURNED = 600
+# The longest a call can run: the Sophia endpoint ends any task after 50 minutes.
+LONGEST_CALL_MINUTES = 50
+STORM_FORECASTS_WALLTIME = "07:00:00"
+WINDOW_STEPS_WALLTIME = "02:00:00"
+RECORDINGS_WALLTIME = "03:30:00"
+SWAPS_WALLTIME = "02:00:00"
+SUN_FORECASTS_WALLTIME = "06:00:00"
 
 _PACKAGES = ("torch", "torch-harmonics", "earth2studio", "makani", "numpy", "xarray", "zarr", "cupy-cuda13x", "rmm-cu13")
 
@@ -152,36 +166,37 @@ def _modules_needed_by(package: Path, modules) -> list[str]:
 
 
 def _our_code(job_modules: tuple[str, ...] = JOB_MODULES) -> bytes:
-    """This repository's package, zipped, read where the job is submitted from.
+    """This repository's package as one xz-compressed tar, read where the job is submitted from.
 
     Groundhog sends only this script, so the package travels with each call.
     The call is handed to the node as one command argument, which Linux caps
-    at 128 KB, so the zip has to stay small.
+    at 128 KB, so the package has to stay small; ``_sent`` checks the whole
+    call. Compressing the modules together takes a quarter less room than
+    zipping them one by one.
     """
     import io
-    import zipfile
+    import lzma
+    import tarfile
 
     package = Path(__file__).parent / "src" / "fcn3_interp"
     packed = io.BytesIO()
-    with zipfile.ZipFile(packed, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+    with tarfile.open(fileobj=packed, mode="w:xz", preset=9 | lzma.PRESET_EXTREME) as archive:
         for module in ("__init__", *_modules_needed_by(package, job_modules)):
-            archive.write(package / f"{module}.py", f"fcn3_interp/{module}.py")
-    if packed.tell() > ROOM_FOR_OUR_CODE:
-        raise SystemExit(
-            f"The package is {packed.tell() / 1024:.0f} KB zipped, over the {ROOM_FOR_OUR_CODE / 1024:.0f} KB "
-            "that fits in one call. Send fewer modules, or keep the code on Eagle instead."
-        )
+            archive.add(package / f"{module}.py", f"fcn3_interp/{module}.py")
     return packed.getvalue()
 
 
 def _with_our_code(code: bytes) -> None:
     """Make the package importable on the node, and point downloads at Eagle."""
+    import io
     import sys
+    import tarfile
     import tempfile
 
-    archive = Path(tempfile.mkdtemp()) / "fcn3_interp.zip"
-    archive.write_bytes(code)
-    sys.path.insert(0, str(archive))
+    unpacked = tempfile.mkdtemp()
+    with tarfile.open(fileobj=io.BytesIO(code), mode="r:xz") as archive:
+        archive.extractall(unpacked, filter="data")
+    sys.path.insert(0, unpacked)
     os.environ["EARTH2STUDIO_CACHE"] = DOWNLOADS.format(user=os.environ["USER"])
     os.environ["EARTH2STUDIO_DISABLE_RMM"] = "1"
     # Eagle's space is shared by the whole project, and the storm studies fetch each start once.
@@ -230,7 +245,7 @@ def _gb_under(folder: str) -> float:
 
 @hog.function(endpoint="crux")
 def fetched(code: bytes) -> dict:
-    """Download the model's weights and one ERA5 starting state to Eagle, and time both."""
+    """How long the model's weights and one ERA5 starting state take to fetch; only the weights stay on Eagle."""
     import time
 
     _with_our_code(code)
@@ -310,7 +325,7 @@ def storm_report(code: bytes, cases: bytes, members: int, steps: int) -> list[st
     return storm_jobs.report_lines(_unpacked(cases), _results(), members, steps)
 
 
-@hog.function(endpoint="sophia", walltime="07:00:00")
+@hog.function(endpoint="sophia", walltime=STORM_FORECASTS_WALLTIME)
 def storm_forecasts(code: bytes, cases: bytes, members: int, steps: int) -> int:
     """Forecast each storm on a Sophia GPU, keeping the fields around it on Eagle."""
     stored = _stall_clock()
@@ -320,7 +335,7 @@ def storm_forecasts(code: bytes, cases: bytes, members: int, steps: int) -> int:
     return storm_jobs.forecast_storms(_unpacked(cases), _results(), members, steps, after_storing=stored)
 
 
-@hog.function(endpoint="sophia", walltime="02:00:00")
+@hog.function(endpoint="sophia", walltime=WINDOW_STEPS_WALLTIME)
 def window_steps(code: bytes, cases: bytes) -> int:
     """Take single steps from inside each storm's window on a Sophia GPU."""
     stored = _stall_clock()
@@ -344,7 +359,7 @@ def winter_states(code: bytes, winters: list[int], count: int, seed: int) -> lis
     return signal_jobs.winter_state_records([december_to_february(year) for year in winters], count, seed)
 
 
-@hog.function(endpoint="sophia", walltime="03:30:00")
+@hog.function(endpoint="sophia", walltime=RECORDINGS_WALLTIME)
 def storm_recordings(code: bytes, states: bytes) -> int:
     """Record one step of the model from each storm-state on a Sophia GPU, keeping the result on Eagle."""
     stored = _stall_clock()
@@ -364,15 +379,24 @@ def observed_states(code: bytes, states: bytes) -> int:
 
 
 @hog.function(endpoint="crux", walltime="01:00:00")
-def gathered_recordings(code: bytes, states: bytes, population: str) -> int:
-    """Put a population's recordings on Eagle in one file; returns how many there were."""
+def gathered_recordings(code: bytes, states: bytes, population: str, part: int) -> int:
+    """Put some of a population's recordings on Eagle in a part file; returns how many there were."""
     _with_our_code(code)
     from fcn3_interp import signal_jobs
 
-    return signal_jobs.gather_recordings(_unpacked(states), _results(), population)
+    return signal_jobs.gather_recordings(_unpacked(states), _results(), population, part)
 
 
-@hog.function(endpoint="sophia", walltime="02:00:00")
+@hog.function(endpoint="crux", walltime="01:00:00")
+def merged_recordings(code: bytes, population: str, parts: int) -> int:
+    """Join a population's gathered parts on Eagle into its one file; returns how many recordings."""
+    _with_our_code(code)
+    from fcn3_interp import signal_jobs
+
+    return signal_jobs.merge_gathered(_results(), population, parts)
+
+
+@hog.function(endpoint="sophia", walltime=SWAPS_WALLTIME)
 def storm_swaps(code: bytes, pairs: bytes, swaps: str) -> int:
     """Make one set of swaps between paired storms on a Sophia GPU, keeping each pair's results on Eagle."""
     stored = _stall_clock()
@@ -400,7 +424,7 @@ def sun_reference(code: bytes, experiment: str) -> bool:
     return sun_jobs.store_reference(experiment, _results())
 
 
-@hog.function(endpoint="sophia", walltime="06:00:00")
+@hog.function(endpoint="sophia", walltime=SUN_FORECASTS_WALLTIME)
 def sun_forecasts(code: bytes, experiment: str, minutes: float) -> dict:
     """Run an experiment's forecasts not yet on Eagle for about ``minutes`` on a Sophia GPU.
 
@@ -509,6 +533,41 @@ def _trying_again(call, attempts: int = ATTEMPTS_PER_CALL):
             print(f"Attempt {attempt} stalled and is being sent again.", flush=True)
 
 
+def _call_bytes(arguments: tuple) -> int:
+    """About how large a call's command is: this script, groundhog's template, and the arguments as groundhog sends them."""
+    import base64
+    import pickle
+
+    payload = base64.b64encode(pickle.dumps((arguments, {})))
+    return len(Path(__file__).read_bytes()) + TEMPLATE_BYTES + len(b"__PICKLE__:") + len(payload)
+
+
+def _sent(function, *arguments, endpoint: str | None = None):
+    """Run a cluster function, refusing a call too large to reach the node."""
+    size = _call_bytes(arguments)
+    if size > ONE_ARGUMENT:
+        raise SystemExit(
+            f"This call would be about {size / 1024:.0f} KB, over the {ONE_ARGUMENT / 1024:.0f} KB a command "
+            "can carry. Send fewer records per call, or fewer modules."
+        )
+    where = {} if endpoint is None else {"endpoint": endpoint}
+    return function.remote(*arguments, user_endpoint_config={"account": _project()}, **where)
+
+
+def _hours(walltime: str) -> float:
+    hours, minutes, seconds = (int(part) for part in walltime.split(":"))
+    return hours + minutes / 60 + seconds / 3600
+
+
+def _job_with_room(job_began: float, walltime: str) -> float:
+    """When the job the next call will run in began: the current one, or a new one if the call might outlast it."""
+    if time.monotonic() - job_began + LONGEST_CALL_MINUTES * 60 <= _hours(walltime) * 3600:
+        return job_began
+    print("Waiting for the GPU to be handed back, so the next call starts a job of its own.", flush=True)
+    time.sleep(SECONDS_FOR_THE_GPU_TO_BE_RETURNED)
+    return time.monotonic()
+
+
 def _project() -> str:
     project = os.environ.get("ALCF_PROJECT")
     if not project:
@@ -519,34 +578,34 @@ def _project() -> str:
 @hog.harness()
 def crux_environment():
     """Build the model's environment in a CPU job on Crux, if it is not built yet, and report on it."""
-    print(json.dumps(environment.remote(user_endpoint_config={"account": _project()}), indent=2))
+    print(json.dumps(_sent(environment), indent=2))
 
 
 @hog.harness()
 def sophia_environment():
     """Report on the model's environment from a Sophia GPU node."""
-    found = environment.remote(endpoint="sophia", user_endpoint_config={"account": _project()})
+    found = _sent(environment, endpoint="sophia")
     print(json.dumps(found, indent=2))
 
 
 @hog.harness()
 def crux_fetch():
     """Fetch the weights and one starting state in a CPU job on Crux."""
-    print(json.dumps(fetched.remote(_our_code(), user_endpoint_config={"account": _project()}), indent=2))
+    print(json.dumps(_sent(fetched, _our_code()), indent=2))
 
 
 @hog.harness()
 def sophia_check():
     """Run the model check on one Sophia GPU."""
-    print(json.dumps(model_check.remote(_our_code(), user_endpoint_config={"account": _project()}), indent=2))
+    print(json.dumps(_sent(model_check, _our_code()), indent=2))
 
 
 @hog.harness()
 def crux_observed(cases: str = "cases/tropical.json", limit: int = 0):
     """Store ERA5's own storms on Eagle, in CPU jobs on Crux."""
-    code, account = _our_code(), {"account": _project()}
+    code = _our_code()
     for records in _in_calls(_records(cases, limit), 12):
-        new = observed_storms.remote(code, _packed(records), STEPS, user_endpoint_config=account)
+        new = _sent(observed_storms, code, _packed(records), STEPS)
         print(f"{new} of {len(records)} storms were new")
 
 
@@ -558,7 +617,7 @@ def crux_winter(out: str = "cases/winter.json", winters: str = "2021,2022,2023",
     they deepen, so several are pooled.
     """
     years = [int(year) for year in winters.split(",")]
-    records = winter_storms.remote(_our_code(), years, count, user_endpoint_config={"account": _project()})
+    records = _sent(winter_storms, _our_code(), years, count)
     Path(out).parent.mkdir(parents=True, exist_ok=True)
     Path(out).write_text(json.dumps(records, indent=2) + "\n")
     print(f"{len(records)} winter cases written to {out}")
@@ -567,9 +626,7 @@ def crux_winter(out: str = "cases/winter.json", winters: str = "2021,2022,2023",
 @hog.harness()
 def crux_report(cases: str = "cases/tropical.json", members: int = MEMBERS):
     """Print the check's verdict from what is stored on Eagle."""
-    lines = storm_report.remote(
-        _our_code(), _packed(_records(cases, 0)), members, STEPS, user_endpoint_config={"account": _project()}
-    )
+    lines = _sent(storm_report, _our_code(), _packed(_records(cases, 0)), members, STEPS)
     print("\n".join(lines))
 
 
@@ -586,12 +643,12 @@ def _states(states_file: str, limit: int) -> list[dict]:
 @hog.harness()
 def crux_winter_states(out: str = "cases/winter-states.json", first: int = 2005, last: int = 2022, count: int = 500):
     """Draw winter storm-states in CPU jobs on Crux, a few winters to a job, and write them here."""
-    code, account = _our_code(), {"account": _project()}
+    code = _our_code()
     winters = list(range(first, last + 1))
     records = []
     for chosen in _in_calls(winters, WINTERS_PER_CALL):
         share = round(count * len(chosen) / len(winters))
-        records += winter_states.remote(code, chosen, share, chosen[0], user_endpoint_config=account)
+        records += _sent(winter_states, code, chosen, share, chosen[0])
         print(f"{len(records)} storm-states after the winters of {chosen[0]} to {chosen[-1]}")
     Path(out).parent.mkdir(parents=True, exist_ok=True)
     Path(out).write_text(json.dumps(records, indent=1) + "\n")
@@ -601,27 +658,33 @@ def crux_winter_states(out: str = "cases/winter-states.json", first: int = 2005,
 @hog.harness()
 def sophia_record(states: str = "cases/tropical-states.json", limit: int = 0):
     """Record one step of the model from each storm-state on Sophia."""
-    code, account = _our_code(), {"account": _project()}
+    code, job_began = _our_code(), time.monotonic()
     for records in _in_calls(_states(states, limit), STATES_PER_CALL):
-        new = _trying_again(lambda: storm_recordings.remote(code, _packed(records), user_endpoint_config=account))
+        job_began = _job_with_room(job_began, RECORDINGS_WALLTIME)
+        new = _trying_again(lambda: _sent(storm_recordings, code, _packed(records)))
         print(f"{new} of {len(records)} recordings were new", flush=True)
 
 
 @hog.harness()
 def crux_observe(states: str = "cases/tropical-states.json", limit: int = 0):
     """Store what ERA5's own storms went on to do, in CPU jobs on Crux."""
-    code, account = _our_code(), {"account": _project()}
+    code = _our_code()
     for records in _in_calls(_states(states, limit), STATES_PER_CALL):
-        new = observed_states.remote(code, _packed(records), user_endpoint_config=account)
+        new = _sent(observed_states, code, _packed(records))
         print(f"{new} of {len(records)} storm-states were new", flush=True)
 
 
 @hog.harness()
 def crux_gather(states: str = "cases/tropical-states.json", population: str = "tropical"):
-    """Put a population's recordings on Eagle in one file, with what the model's own storm did."""
-    count = gathered_recordings.remote(
-        _our_code(), _packed(_states(states, 0)), population, user_endpoint_config={"account": _project()}
-    )
+    """Put a population's recordings on Eagle in one file, with what the model's own storm did.
+
+    The states go a call's worth at a time into part files, which a last call joins.
+    """
+    code = _our_code()
+    calls = _in_calls(_states(states, 0), STATES_PER_CALL)
+    for part, records in enumerate(calls):
+        _sent(gathered_recordings, code, _packed(records), population, part)
+    count = _sent(merged_recordings, code, population, len(calls))
     print(f"{count} {population} recordings gathered in {RESULTS.format(user='$USER')}/storm_signals/{population}.npz")
 
 
@@ -633,9 +696,10 @@ def _pairs(pairs_file: str, limit: int) -> list[list[dict]]:
 @hog.harness()
 def sophia_swap(pairs: str = "cases/tropical-swaps.json", swaps: str = "each-group", limit: int = 0):
     """Make one set of swaps between paired storms on Sophia. Each pair is stored as it finishes."""
-    code, account = _our_code(), {"account": _project()}
+    code, job_began = _our_code(), time.monotonic()
     for chosen in _in_calls(_pairs(pairs, limit), PAIRS_PER_CALL):
-        new = _trying_again(lambda: storm_swaps.remote(code, _packed(chosen), swaps, user_endpoint_config=account))
+        job_began = _job_with_room(job_began, SWAPS_WALLTIME)
+        new = _trying_again(lambda: _sent(storm_swaps, code, _packed(chosen), swaps))
         print(f"{new} of {len(chosen)} pairs were new", flush=True)
 
 
@@ -647,9 +711,12 @@ def _swap_results_file(pairs_file: str, swaps: str) -> str:
 def crux_swaps(pairs: str = "cases/tropical-swaps.json", swaps: str = "each-group", out: str = ""):
     """Bring one set of swaps' results from Eagle and write them here."""
     out = out or _swap_results_file(pairs, swaps)
-    rows = swap_results.remote(
-        _our_code(), _packed(_pairs(pairs, 0)), swaps, user_endpoint_config={"account": _project()}
-    )
+    code = _our_code()
+    rows = [
+        row
+        for chosen in _in_calls(_pairs(pairs, 0), PAIRS_PER_CALL)
+        for row in _sent(swap_results, code, _packed(chosen), swaps)
+    ]
     Path(out).parent.mkdir(parents=True, exist_ok=True)
     Path(out).write_text(json.dumps(rows) + "\n")
     print(f"{len(rows)} steps from {len({row['pair'] for row in rows})} pairs written to {out}")
@@ -658,42 +725,43 @@ def crux_swaps(pairs: str = "cases/tropical-swaps.json", swaps: str = "each-grou
 @hog.harness()
 def crux_stall_drill():
     """Show that a job which stores nothing is ended: this is expected to fail, within a minute of starting."""
-    print(stalled_job.remote(0.25, 300.0, user_endpoint_config={"account": _project()}))
+    print(_sent(stalled_job, 0.25, 300.0))
 
 
 @hog.harness()
 def sophia_storms(cases: str = "cases/tropical.json", limit: int = 0, members: int = MEMBERS):
     """Forecast the storms on Sophia. Each forecast is stored as it finishes, so a run can be started again."""
-    code, account = _our_code(), {"account": _project()}
+    code, job_began = _our_code(), time.monotonic()
     for records in _in_calls(_records(cases, limit), STORMS_PER_CALL):
-        new = _trying_again(
-            lambda: storm_forecasts.remote(code, _packed(records), members, STEPS, user_endpoint_config=account)
-        )
+        job_began = _job_with_room(job_began, STORM_FORECASTS_WALLTIME)
+        new = _trying_again(lambda: _sent(storm_forecasts, code, _packed(records), members, STEPS))
         print(f"{new} new forecasts for {', '.join(record['name'] for record in records)}", flush=True)
 
 
 @hog.harness()
 def sophia_steps(cases: str = "cases/tropical.json", limit: int = 12):
     """Single steps from inside each window, for the first so many cases of each kind."""
-    code, account = _our_code(), {"account": _project()}
+    code, job_began = _our_code(), time.monotonic()
     for records in _in_calls(_records(cases, limit), STORMS_PER_CALL):
-        new = _trying_again(lambda: window_steps.remote(code, _packed(records), user_endpoint_config=account))
+        job_began = _job_with_room(job_began, WINDOW_STEPS_WALLTIME)
+        new = _trying_again(lambda: _sent(window_steps, code, _packed(records)))
         print(f"{new} new single steps for {', '.join(record['name'] for record in records)}", flush=True)
 
 
 @hog.harness()
 def crux_sun_reference(experiment: str = "smoke"):
     """Store the ERA5 an experiment is compared against, in a CPU job on Crux."""
-    new = sun_reference.remote(_our_code(SUN_JOB_MODULES), experiment, user_endpoint_config={"account": _project()})
+    new = _sent(sun_reference, _our_code(SUN_JOB_MODULES), experiment)
     print(f"{experiment}: reference {'stored' if new else 'already stored, or taken from its paired experiment'}")
 
 
 @hog.harness()
 def sophia_sun(experiment: str = "smoke", minutes: float = SUN_MINUTES_PER_CALL):
     """Run an experiment's Sun forecasts on Sophia, a call at a time, until all are on Eagle."""
-    code, account = _our_code(SUN_JOB_MODULES), {"account": _project()}
+    code, job_began = _our_code(SUN_JOB_MODULES), time.monotonic()
     while True:
-        done = _trying_again(lambda: sun_forecasts.remote(code, experiment, minutes, user_endpoint_config=account))
+        job_began = _job_with_room(job_began, SUN_FORECASTS_WALLTIME)
+        done = _trying_again(lambda: _sent(sun_forecasts, code, experiment, minutes))
         print(f"{experiment}: {done['new']} new forecasts, {done['remaining']} to go", flush=True)
         if done["remaining"] == 0:
             return
@@ -707,16 +775,14 @@ def sophia_sun(experiment: str = "smoke", minutes: float = SUN_MINUTES_PER_CALL)
 @hog.harness()
 def crux_sun_report(experiments: str = "smoke"):
     """Print what an experiment found; with several, comma-separated, compare their headline numbers."""
-    lines = sun_report.remote(
-        _our_code(SUN_JOB_MODULES), experiments.split(","), user_endpoint_config={"account": _project()}
-    )
+    lines = _sent(sun_report, _our_code(SUN_JOB_MODULES), experiments.split(","))
     print("\n".join(lines))
 
 
 @hog.harness()
 def sophia_sun_blocks_check():
     """Check on one forecast that handing chosen blocks a moved Sun works as the block experiment needs."""
-    found = sun_block_check.remote(_our_code(SUN_JOB_MODULES), user_endpoint_config={"account": _project()})
+    found = _sent(sun_block_check, _our_code(SUN_JOB_MODULES))
     print(json.dumps(found, indent=2))
 
 
@@ -725,7 +791,6 @@ def _sun_measurement_file(measurement: str) -> str:
     return f"results/{names[measurement]}.json"
 
 
-@hog.harness()
 def _what_switches_needs(followed_file: str) -> bytes:
     """The followed units with only what choosing them needs, packed: a call has little room."""
     blocks = json.loads(Path(followed_file).read_text())["blocks"]
@@ -745,9 +810,7 @@ def sophia_sun_units(measurement: str = "inside", out: str = "", followed: str =
     followed = followed or _sun_measurement_file("units")
     chosen = _what_switches_needs(followed) if measurement == "switches" else None
     found = _trying_again(
-        lambda: sun_unit_measurement.remote(
-            _our_code(SUN_UNIT_JOB_MODULES), measurement, chosen, starts_every, user_endpoint_config={"account": _project()}
-        )
+        lambda: _sent(sun_unit_measurement, _our_code(SUN_UNIT_JOB_MODULES), measurement, chosen, starts_every)
     )
     Path(out).parent.mkdir(parents=True, exist_ok=True)
     Path(out).write_text(json.dumps(found["found"], indent=2))

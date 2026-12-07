@@ -21,7 +21,8 @@ GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py crux_sun_
 ```
 
 Run its forecasts. The harness sends one call after another (each about 30 minutes of GPU work)
-until every forecast is on Eagle; forecasts already stored are skipped, so run it again after an interruption:
+until every forecast is on Eagle, pausing for a fresh job before a call that could outrun the current
+job's time limit. Forecasts already stored are skipped, so run it again after an interruption:
 
 ```bash
 GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py sophia_sun -- --experiment smoke
@@ -56,7 +57,9 @@ inherits what is left of its time limit.
 The same jobs still run on Modal (`uv run modal run modal_app.py::main --experiment smoke`, and
 `::check`, `::check_blocks`, `::inside`, `::units`, `::switches`, `::ranking`), with results on the
 `fcn3-sun-intervention-results` volume. Forecasts from Modal's H100s and Sophia's A100s are not
-bit-comparable, so keep both sides of a paired experiment on one machine.
+bit-comparable, so keep both sides of a paired experiment on one machine. The Modal forecasts
+stored so far were also made before the model decoded its pressure levels in batches (which moves
+one field by a rounding unit), so rerun `one_step` before pairing anything new with it, on Modal too.
 
 To refresh the pages or run the analysis locally, copy an experiment's results from Eagle into `results/`:
 
@@ -143,7 +146,7 @@ uv run modal run modal_app.py::winter
 Store ERA5's own storms (CPU only), then see whether ERA5 separates the cases:
 
 ```bash
-uv run modal run modal_app.py::storms-observed --cases cases/tropical.json
+uv run modal run modal_app.py::storms_observed --cases cases/tropical.json
 ```
 
 ```bash
@@ -167,7 +170,7 @@ uv run modal run modal_app.py::storms --cases cases/tropical.json
 Single steps from inside each window, for the first 12 cases of each kind:
 
 ```bash
-uv run modal run modal_app.py::storm-steps --cases cases/tropical.json
+uv run modal run modal_app.py::storm_steps --cases cases/tropical.json
 ```
 
 | Module | What it does |
@@ -206,7 +209,7 @@ Build the environment once, in a CPU job on Crux (Sophia then finds it on Eagle)
 GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py crux_environment
 ```
 
-Download the weights and one ERA5 starting state to Eagle, also on Crux:
+Download the weights to Eagle and time one ERA5 fetch, also on Crux (fetched ERA5 is not kept):
 
 ```bash
 GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py crux_fetch
@@ -283,7 +286,12 @@ uv run python -m fcn3_interp.storm_states results/best_track/ibtracs.since1980.l
 GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py crux_winter_states
 ```
 
-Store what ERA5's own storms went on to do, on Crux:
+Store what ERA5's own storms went on to do, on Crux, for each population. Without it the report
+has no ERA5 outcomes for that population, and says so:
+
+```bash
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py crux_observe -- --states cases/tropical-states.json
+```
 
 ```bash
 GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py crux_observe -- --states cases/winter-states.json

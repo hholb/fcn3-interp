@@ -119,10 +119,18 @@ def gpu_gb_in_use() -> float:
 
 
 def stages(network) -> Iterator[tuple[str, object]]:
-    """The network's parts by name, with each processing block as a part of its own."""
+    """The network's parts by name, with each processing block as a part of its own.
+
+    A part that also runs inside another (the spherical transforms the
+    whole-globe blocks share) is left to the part that runs it.
+    """
     import torch
 
-    for name, part in network.named_children():
+    children = list(network.named_children())
+    used_inside_others = {id(inner) for _, part in children for inner in part.modules() if inner is not part}
+    for name, part in children:
+        if id(part) in used_inside_others:
+            continue
         if isinstance(part, torch.nn.ModuleList):
             yield from ((f"{name}[{index}]", block) for index, block in enumerate(part))
         else:

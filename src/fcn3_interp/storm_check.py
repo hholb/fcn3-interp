@@ -16,7 +16,7 @@ from fcn3_interp.cases import POPULATIONS, Case, load_cases
 from fcn3_interp.experiment import Experiment, Run
 from fcn3_interp.lows import FARTHEST_KM
 from fcn3_interp.rollout import Forecaster, forecast, in_memory
-from fcn3_interp.storage import is_stored, load_experiment
+from fcn3_interp.storage import is_stored, load_experiment, store_whole
 from fcn3_interp.storms import Fix, Track, at, depth, fall, follow, grid_inside, km_between, lost, nearest_low, separation
 from fcn3_interp.storms import PA_PER_HPA, Box
 from fcn3_interp.sun import TRUE_SUN
@@ -86,8 +86,7 @@ def observed_path(root: Path | str, case: Case) -> Path:
 
 
 def save_observed(fields: xr.DataArray, path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fields.to_dataset(name="observed").to_zarr(path, mode="w")
+    store_whole(fields.to_dataset(name="observed"), path)
 
 
 def load_observed(root: Path | str, case: Case) -> xr.DataArray:

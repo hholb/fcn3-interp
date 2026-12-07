@@ -249,8 +249,12 @@ def lines_for(found: Skills) -> list[str]:
 def skill_lines(signals: Signals, tested_on: str = "test") -> list[str]:
     lines = []
     for outcome in OUTCOMES:
-        if outcome in signals.states and signals.states[outcome].notna().any():
+        if outcome not in signals.states:
+            continue
+        if signals.states[outcome].notna().any():
             lines += lines_for(skills(signals, outcome, tested_on))
+        else:
+            lines.append(f"{outcome}: no values for any storm-state; was it stored for this population?")
     return lines
 
 

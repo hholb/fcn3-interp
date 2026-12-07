@@ -8,6 +8,7 @@ them knows which service submitted it.
 from collections.abc import Callable, Sequence
 from itertools import groupby
 from pathlib import Path
+import shutil
 from time import monotonic
 
 import numpy as np
@@ -19,6 +20,7 @@ from fcn3_interp.rollout import run_forecast
 from fcn3_interp.storage import (
     reference_dataset,
     reference_leads,
+    reference_fits,
     reference_path,
     run_path,
     save_reference,
@@ -71,7 +73,8 @@ def forecast(
             if deadline is not None and monotonic() > deadline:
                 break
             with sun_shown(model, state, run, encodings):
-                save_run(run_forecast(model, state, run), run_path(root, experiment_name, run))
+                result = run_forecast(model, state, run)
+            save_run(result, run_path(root, experiment_name, run))
             after_storing()
             new += 1
     return {"new": new, "remaining": len(pending) - new}
@@ -81,11 +84,17 @@ def store_reference(experiment_name: str, root: Path | str) -> bool:
     """Store ERA5 2 m temperature and the land mask the analysis compares against; returns whether it was new.
 
     An experiment paired with another is compared against that one's reference.
+    A stored reference that no longer matches the experiment's starts, leads or
+    grid is fetched again.
     """
     experiment = experiment_named(experiment_name)
     path = reference_path(root, experiment.name)
-    if experiment.paired_with is not None or path.exists():
+    if experiment.paired_with is not None:
         return False
+    if path.exists():
+        if reference_fits(path, experiment):
+            return False
+        shutil.rmtree(path)
     era5_t2m = era5_fields(experiment.starts, ["t2m"], lead_time=reference_leads(experiment))
     land_fraction = era5_fields(experiment.starts[:1], ["lsm"])
     save_reference(reference_dataset(era5_t2m, land_fraction, experiment.thinning), path)
