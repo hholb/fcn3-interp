@@ -109,7 +109,40 @@ _GROUPS_BEFORE_THE_LAST = (
 EACH_GROUP = "each-group"
 GLOBE_BLOCKS_APART = "blocks-0-and-5-apart"
 BLOCK_5_FINE = "block-5-fine-part"
-_FROM_ELSEWHERE = f", from {ELSEWHERE_KM:,.0f} km east of the donor"
+MOTION_NARROWED = "motion-narrowed"
+FROM_ELSEWHERE = f", from {ELSEWHERE_KM:,.0f} km east of the donor"
+_BLOCKS_FROM_THE_FIRST_LOCAL_ONE = (
+    ("block 1", frozenset({1})),
+    ("blocks 1 and 2", frozenset({1, 2})),
+    ("blocks 1 to 3", frozenset({1, 2, 3})),
+    ("blocks 1 to 4", CHOICES["blocks 1 to 4"]),
+)
+
+
+def _beside_its_control(label: str, blocks: frozenset[int]) -> tuple[Swap, Swap]:
+    """A swap with the rest free, and the same taking the donor's additions from where its storm is not."""
+    return (
+        Swap(f"{label}, rest free", blocks, rest_held=False),
+        Swap(f"{label}{FROM_ELSEWHERE}", blocks, rest_held=False, taken_km_east=ELSEWHERE_KM),
+    )
+
+
+def _fine_part_by_place(label: str, blocks: frozenset[int]) -> tuple[Swap, ...]:
+    """The fine part swapped everywhere, near the centre and away from it, each beside its control."""
+    return tuple(
+        Swap(
+            f"{label}, {FINE}{place}{source}",
+            blocks,
+            rest_held=False,
+            part=FINE,
+            where=where,
+            taken_km_east=taken,
+        )
+        for where, place in ((EVERYWHERE, ""), (NEAR, f", {NEAR}"), (AWAY, f", {AWAY}"))
+        for taken, source in ((None, ""), (ELSEWHERE_KM, FROM_ELSEWHERE))
+    )
+
+
 SWAP_SETS: dict[str, tuple[Swap, ...]] = {
     EACH_GROUP: (
         *(
@@ -129,7 +162,7 @@ SWAP_SETS: dict[str, tuple[Swap, ...]] = {
         # own, whatever it is given: that alone moves it toward a donor chosen for being unlike it.
         *(
             Swap(
-                f"{label}{_FROM_ELSEWHERE}",
+                f"{label}{FROM_ELSEWHERE}",
                 blocks,
                 rest_held=False,
                 taken_km_east=ELSEWHERE_KM,
@@ -143,17 +176,12 @@ SWAP_SETS: dict[str, tuple[Swap, ...]] = {
         ),
     ),
     # Each swap is made twice, the second time with additions from where the donor's storm is not.
-    BLOCK_5_FINE: tuple(
-        Swap(
-            f"block 5, {FINE}{place}{source}",
-            frozenset({5}),
-            rest_held=False,
-            part=FINE,
-            where=where,
-            taken_km_east=taken,
-        )
-        for where, place in ((EVERYWHERE, ""), (NEAR, f", {NEAR}"), (AWAY, f", {AWAY}"))
-        for taken, source in ((None, ""), (ELSEWHERE_KM, _FROM_ELSEWHERE))
+    BLOCK_5_FINE: _fine_part_by_place("block 5", frozenset({5})),
+    # Motion is written by block 9 and set before it: by which block, and at the storm or round it.
+    MOTION_NARROWED: (
+        *(swap for label, blocks in _BLOCKS_FROM_THE_FIRST_LOCAL_ONE for swap in _beside_its_control(label, blocks)),
+        *_fine_part_by_place("blocks 1 to 4", CHOICES["blocks 1 to 4"]),
+        *_beside_its_control("block 9", CHOICES["block 9"]),
     ),
 }
 _PLACES_KM_EAST = sorted(
