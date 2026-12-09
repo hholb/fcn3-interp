@@ -114,8 +114,8 @@ cluster_app.py  groundhog functions (run on ALCF) and harnesses (run on your lap
 report.py ...   analysis: daily_cycle, response, night, blocks, headline
 ```
 
-Jobs know nothing about the service that runs them. `cluster_app.py` sends the package zipped
-with each call; a call's whole command, this script included, must stay under 128 KB, which the
+Jobs know nothing about the service that runs them. `cluster_app.py` sends the package as a
+compressed archive with each call; a call's whole command, this script included, must stay under 128 KB, which the
 harnesses check before sending. Its harnesses run on your laptop without the
 package's dependencies, so they must not import `fcn3_interp`.
 
@@ -187,6 +187,17 @@ forecasts with `storage.load_experiment(root, experiment, ["t2m"])`; they come b
 
 **5. Write it up** in `sun-intervention-results.md`. To put its numbers in a page, extend
 `page_data.py`.
+
+## Known issues
+
+Found in review and not fixed yet:
+
+- **The block check is not retried.** `sophia_sun_blocks_check` sends one call. If it is cut
+  off or the GPU is not ready, run it again.
+- **The unit measurements fetch some ERA5 starts twice in a call**, costing a minute or two each.
+  Results are unaffected.
+- **Storing a result renames a finished folder into place.** This has run on local disk but not on
+  a Modal Volume. If saves fail on Modal with a rename error, that is the cause.
 
 ## Things that bite
 
