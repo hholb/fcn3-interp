@@ -141,14 +141,16 @@ SunClock = ShiftedSun | FrozenSun | NightlessSun | BlockwiseSun | DimmedSun
 Then add a case to each function that needs one:
 
 - `sun_time`: `case DimmedSun(): return valid_time` (the Sun is where it truly is).
-- `sun_as_seen`: `case DimmedSun(percent=p): return cos_zenith_field * p / 100`.
+- `sun_as_seen`: `case DimmedSun(percent=p): return cos_zenith_field * p / 100`. This also
+  scales the field's negative night-time values, which the model reads (see What we know). To
+  dim only daylight, scale the positive part: `np.where(field > 0, field * p / 100, field)`.
 - `clock_label`: `case DimmedSun(percent=p): return f"dimmed{p}"`. Labels name the folders
   forecasts are stored in.
 - `parse_clock`: turn `"dimmed50"` back into `DimmedSun(50)`. The analysis reads clocks back
   from stored labels.
 
 `tests/test_sun.py` already checks that every clock's label parses back to the same clock; add
-yours to its list.
+yours to its list. Import the new class there and in `experiment.py`.
 
 A time-only change (the Sun at another moment) needs only `sun_time`. `rollout.py` sets the
 model's time label to match. A change to the field goes in `sun_as_seen`. It receives only the
@@ -162,7 +164,7 @@ and longitude: `sun_edits.sun_field_seen_as` wraps Makani's
 DIMMED = Experiment(
     name="dimmed",
     starts=_HOURLY_STARTS,
-    clocks=tuple(DimmedSun(percent) for percent in (100, 75, 50, 25)),
+    clocks=(TRUE_SUN, *(DimmedSun(percent) for percent in (75, 50, 25))),
     members=1,
     steps=1,
     thinning=4,
@@ -170,18 +172,21 @@ DIMMED = Experiment(
 ```
 
 Single steps from the 96 hourly starts are the workhorse: they trace the whole daily cycle
-without a rollout's drift, and cost about 1 GPU-hour for 9 clocks. Include the true Sun
-(`DimmedSun(100)` here, or `TRUE_SUN`) so every comparison has a control from the same noise.
-Set `paired_with="one_step"` instead only if that control is already stored on the same kind of GPU.
+without a rollout's drift, and cost about 1 GPU-hour for 9 clocks. Include `TRUE_SUN` so every
+comparison has a control from the same noise. It must be `TRUE_SUN` itself, not an equivalent
+such as `DimmedSun(100)`: every analysis finds the control by its label, `"true"`. Set
+`paired_with="one_step"` instead only if that control is already stored on the same kind of GPU.
 
 **3. Run `uv run pytest`**, then try it with a few starts on Sophia: copy the experiment with
 `starts=_HOURLY_STARTS[:2]` under another name, and run `crux_sun_reference`, `sophia_sun` and
 `crux_sun_report` on it.
 
-**4. Analyse it.** `report.report` chooses a report by the kind of clocks in the experiment
-(block swaps, night-less, or Sun shifts). The existing analyses look for `ShiftedSun` and skip
-anything else. So a new kind of Sun needs its own function: in a new module, or in `response.py`
-for one-step responses by surface and daylight. Add a branch for it in `report.report`. Load the
+**4. Analyse it.** `report.report` picks block swaps and night-less experiments by the kind of
+their clocks, and sends every other single-step experiment to `one_step_report`. That report
+assumes the Sun was moved in time: it compares each clock with `"true"` and relates the change to
+how far the Sun moved, so for a dimmed Sun it would run but print numbers that do not apply. A new
+kind of Sun needs its own function, in a new module or in `response.py` for one-step responses by
+surface and daylight, and a branch for it in `report.report` before the single-step line. Load the
 forecasts with `storage.load_experiment(root, experiment, ["t2m"])`; they come back with a
 `clock` dimension indexed by label.
 
