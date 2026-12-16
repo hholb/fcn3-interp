@@ -1,0 +1,770 @@
+[
+  {
+    "name": "milton-2024-2024100618",
+    "population": "tropical",
+    "deepens": true,
+    "window_opens": "2024-10-06T18",
+    "lat": 22.5,
+    "lon": 264.5,
+    "box": {
+      "south": 11.7,
+      "north": 32.7,
+      "lon_centre": 268.25,
+      "lon_half_width": 13.75
+    },
+    "strength": 70.0,
+    "change": 80.0
+  },
+  {
+    "name": "otis-2023-2023102400",
+    "population": "tropical",
+    "deepens": true,
+    "window_opens": "2023-10-24T00",
+    "lat": 10.8,
+    "lon": 262.9,
+    "box": {
+      "south": 0.8000000000000007,
+      "north": 28.6,
+      "lon_centre": 261.1,
+      "lon_half_width": 11.800000000000011
+    },
+    "strength": 50.0,
+    "change": 80.0
+  },
+  {
+    "name": "jova-2023-2023090600",
+    "population": "tropical",
+    "deepens": true,
+    "window_opens": "2023-09-06T00",
+    "lat": 12.4,
+    "lon": 255.1,
+    "box": {
+      "south": 2.4000000000000004,
+      "north": 28.0,
+      "lon_centre": 248.6,
+      "lon_half_width": 16.5
+    },
+    "strength": 60.0,
+    "change": 80.0
+  },
+  {
+    "name": "bolaven-2023-2023101006",
+    "population": "tropical",
+    "deepens": true,
+    "window_opens": "2023-10-10T06",
+    "lat": 11.2,
+    "lon": 149.3,
+    "box": {
+      "south": 1.1999999999999993,
+      "north": 31.8,
+      "lon_centre": 146.05,
+      "lon_half_width": 13.25
+    },
+    "strength": 70.0,
+    "change": 75.0
+  },
+  {
+    "name": "lee-2023-2023090706",
+    "population": "tropical",
+    "deepens": true,
+    "window_opens": "2023-09-07T06",
+    "lat": 13.5,
+    "lon": 316.1,
+    "box": {
+      "south": 3.5,
+      "north": 29.5,
+      "lon_centre": 309.55,
+      "lon_half_width": 16.549999999999997
+    },
+    "strength": 75.0,
+    "change": 70.0
+  },
+  {
+    "name": "kristy-2024-2024102300",
+    "population": "tropical",
+    "deepens": true,
+    "window_opens": "2024-10-23T00",
+    "lat": 13.7,
+    "lon": 257.3,
+    "box": {
+      "south": 3.6999999999999993,
+      "north": 24.7,
+      "lon_centre": 247.55,
+      "lon_half_width": 19.75
+    },
+    "strength": 70.0,
+    "change": 65.0
+  },
+  {
+    "name": "usagi-2024-2024111218",
+    "population": "tropical",
+    "deepens": true,
+    "window_opens": "2024-11-12T18",
+    "lat": 12.8,
+    "lon": 134.9,
+    "box": {
+      "south": 2.8000000000000007,
+      "north": 29.6,
+      "lon_centre": 127.80000000000001,
+      "lon_half_width": 17.099999999999994
+    },
+    "strength": 65.0,
+    "change": 65.0
+  },
+  {
+    "name": "yagi-2024-2024090318",
+    "population": "tropical",
+    "deepens": true,
+    "window_opens": "2024-09-03T18",
+    "lat": 18.0,
+    "lon": 120.9,
+    "box": {
+      "south": 8.0,
+      "north": 29.3,
+      "lon_centre": 116.95,
+      "lon_half_width": 13.950000000000003
+    },
+    "strength": 60.0,
+    "change": 65.0
+  },
+  {
+    "name": "fernanda-2023-2023081312",
+    "population": "tropical",
+    "deepens": true,
+    "window_opens": "2023-08-13T12",
+    "lat": 14.2,
+    "lon": 248.2,
+    "box": {
+      "south": 4.199999999999999,
+      "north": 26.8,
+      "lon_centre": 243.5,
+      "lon_half_width": 14.700000000000003
+    },
+    "strength": 50.0,
+    "change": 65.0
+  },
+  {
+    "name": "man-yi-2024-2024111418",
+    "population": "tropical",
+    "deepens": true,
+    "window_opens": "2024-11-14T18",
+    "lat": 11.2,
+    "lon": 139.5,
+    "box": {
+      "south": 0.40000000000000036,
+      "north": 24.3,
+      "lon_centre": 131.65,
+      "lon_half_width": 17.849999999999994
+    },
+    "strength": 60.0,
+    "change": 65.0
+  },
+  {
+    "name": "kong-rey-2024-2024102900",
+    "population": "tropical",
+    "deepens": true,
+    "window_opens": "2024-10-29T00",
+    "lat": 16.6,
+    "lon": 129.5,
+    "box": {
+      "south": 6.5,
+      "north": 31.9,
+      "lon_centre": 125.85,
+      "lon_half_width": 13.650000000000006
+    },
+    "strength": 80.0,
+    "change": 60.0
+  },
+  {
+    "name": "hilary-2023-2023081706",
+    "population": "tropical",
+    "deepens": true,
+    "window_opens": "2023-08-17T06",
+    "lat": 11.9,
+    "lon": 259.2,
+    "box": {
+      "south": 1.9000000000000004,
+      "north": 30.2,
+      "lon_centre": 253.05,
+      "lon_half_width": 16.150000000000006
+    },
+    "strength": 60.0,
+    "change": 60.0
+  },
+  {
+    "name": "krathon-2024-2024092818",
+    "population": "tropical",
+    "deepens": true,
+    "window_opens": "2024-09-28T18",
+    "lat": 19.1,
+    "lon": 125.7,
+    "box": {
+      "south": 8.5,
+      "north": 30.6,
+      "lon_centre": 122.85000000000001,
+      "lon_half_width": 12.849999999999994
+    },
+    "strength": 60.0,
+    "change": 55.0
+  },
+  {
+    "name": "norma-2023-2023101812",
+    "population": "tropical",
+    "deepens": true,
+    "window_opens": "2023-10-18T12",
+    "lat": 12.7,
+    "lon": 254.2,
+    "box": {
+      "south": 2.6999999999999993,
+      "north": 29.1,
+      "lon_centre": 252.60000000000002,
+      "lon_half_width": 11.599999999999994
+    },
+    "strength": 60.0,
+    "change": 55.0
+  },
+  {
+    "name": "doksuri-2023-2023072306",
+    "population": "tropical",
+    "deepens": true,
+    "window_opens": "2023-07-23T06",
+    "lat": 14.4,
+    "lon": 130.8,
+    "box": {
+      "south": 4.4,
+      "north": 28.3,
+      "lon_centre": 127.25,
+      "lon_half_width": 13.550000000000011
+    },
+    "strength": 65.0,
+    "change": 55.0
+  },
+  {
+    "name": "beryl-2024-2024062918",
+    "population": "tropical",
+    "deepens": true,
+    "window_opens": "2024-06-29T18",
+    "lat": 9.0,
+    "lon": 318.7,
+    "box": {
+      "south": -1.0,
+      "north": 22.8,
+      "lon_centre": 308.2,
+      "lon_half_width": 20.5
+    },
+    "strength": 60.0,
+    "change": 55.0
+  },
+  {
+    "name": "helene-2024-2024092600",
+    "population": "tropical",
+    "deepens": true,
+    "window_opens": "2024-09-26T00",
+    "lat": 19.7,
+    "lon": 274.8,
+    "box": {
+      "south": 9.7,
+      "north": 48.1,
+      "lon_centre": 275.05,
+      "lon_half_width": 11.75
+    },
+    "strength": 70.0,
+    "change": 50.0
+  },
+  {
+    "name": "koinu-2023-2023100100",
+    "population": "tropical",
+    "deepens": true,
+    "window_opens": "2023-10-01T00",
+    "lat": 15.4,
+    "lon": 131.9,
+    "box": {
+      "south": 5.4,
+      "north": 30.5,
+      "lon_centre": 128.5,
+      "lon_half_width": 13.400000000000006
+    },
+    "strength": 55.0,
+    "change": 50.0
+  },
+  {
+    "name": "khanun-2023-2023072918",
+    "population": "tropical",
+    "deepens": true,
+    "window_opens": "2023-07-29T18",
+    "lat": 14.8,
+    "lon": 134.7,
+    "box": {
+      "south": 4.800000000000001,
+      "north": 34.1,
+      "lon_centre": 132.5,
+      "lon_half_width": 12.199999999999989
+    },
+    "strength": 55.0,
+    "change": 50.0
+  },
+  {
+    "name": "saola-2023-2023082418",
+    "population": "tropical",
+    "deepens": true,
+    "window_opens": "2023-08-24T18",
+    "lat": 19.7,
+    "lon": 125.2,
+    "box": {
+      "south": 7.199999999999999,
+      "north": 30.4,
+      "lon_centre": 124.10000000000001,
+      "lon_half_width": 11.099999999999994
+    },
+    "strength": 45.0,
+    "change": 50.0
+  },
+  {
+    "name": "mawar-2023-2023052206",
+    "population": "tropical",
+    "deepens": true,
+    "window_opens": "2023-05-22T06",
+    "lat": 7.5,
+    "lon": 148.3,
+    "box": {
+      "south": -2.5,
+      "north": 23.6,
+      "lon_centre": 146.75,
+      "lon_half_width": 11.550000000000011
+    },
+    "strength": 90.0,
+    "change": 45.0
+  },
+  {
+    "name": "franklin-2023-2023082712",
+    "population": "tropical",
+    "deepens": true,
+    "window_opens": "2023-08-27T12",
+    "lat": 23.2,
+    "lon": 293.5,
+    "box": {
+      "south": 13.2,
+      "north": 40.3,
+      "lon_centre": 291.2,
+      "lon_half_width": 12.299999999999997
+    },
+    "strength": 80.0,
+    "change": 45.0
+  },
+  {
+    "name": "lan-2023-2023080918",
+    "population": "tropical",
+    "deepens": true,
+    "window_opens": "2023-08-09T18",
+    "lat": 24.3,
+    "lon": 147.6,
+    "box": {
+      "south": 14.2,
+      "north": 38.2,
+      "lon_centre": 145.0,
+      "lon_half_width": 12.599999999999994
+    },
+    "strength": 65.0,
+    "change": 45.0
+  },
+  {
+    "name": "dora-2023-2023080200",
+    "population": "tropical",
+    "deepens": true,
+    "window_opens": "2023-08-02T00",
+    "lat": 15.4,
+    "lon": 255.0,
+    "box": {
+      "south": 4.199999999999999,
+      "north": 26.1,
+      "lon_centre": 246.2,
+      "lon_half_width": 18.799999999999997
+    },
+    "strength": 65.0,
+    "change": 45.0
+  },
+  {
+    "name": "ernesto-2024-2024081506",
+    "population": "tropical",
+    "deepens": false,
+    "window_opens": "2024-08-15T06",
+    "lat": 19.0,
+    "lon": 294.0,
+    "box": {
+      "south": 9.0,
+      "north": 41.9,
+      "lon_centre": 292.85,
+      "lon_half_width": 12.150000000000006
+    },
+    "strength": 75.0,
+    "change": 10.0
+  },
+  {
+    "name": "pilar-2023-2023110112",
+    "population": "tropical",
+    "deepens": false,
+    "window_opens": "2023-11-01T12",
+    "lat": 11.2,
+    "lon": 269.8,
+    "box": {
+      "south": 0.3000000000000007,
+      "north": 22.4,
+      "lon_centre": 264.2,
+      "lon_half_width": 16.400000000000006
+    },
+    "strength": 50.0,
+    "change": 0.0
+  },
+  {
+    "name": "emilia-2024-2024080606",
+    "population": "tropical",
+    "deepens": false,
+    "window_opens": "2024-08-06T06",
+    "lat": 14.8,
+    "lon": 246.1,
+    "box": {
+      "south": 3.4000000000000004,
+      "north": 30.8,
+      "lon_centre": 242.55,
+      "lon_half_width": 13.549999999999997
+    },
+    "strength": 55.0,
+    "change": 5.0
+  },
+  {
+    "name": "trami-2024-2024102518",
+    "population": "tropical",
+    "deepens": false,
+    "window_opens": "2024-10-25T18",
+    "lat": 17.0,
+    "lon": 119.3,
+    "box": {
+      "south": 5.4,
+      "north": 27.6,
+      "lon_centre": 113.3,
+      "lon_half_width": 16.0
+    },
+    "strength": 60.0,
+    "change": -10.0
+  },
+  {
+    "name": "leslie-2024-2024100712",
+    "population": "tropical",
+    "deepens": false,
+    "window_opens": "2024-10-07T12",
+    "lat": 13.0,
+    "lon": 322.4,
+    "box": {
+      "south": 3.0,
+      "north": 31.4,
+      "lon_centre": 317.1,
+      "lon_half_width": 15.299999999999997
+    },
+    "strength": 70.0,
+    "change": -10.0
+  },
+  {
+    "name": "adrian-2023-2023062818",
+    "population": "tropical",
+    "deepens": false,
+    "window_opens": "2023-06-28T18",
+    "lat": 15.2,
+    "lon": 254.5,
+    "box": {
+      "south": 5.199999999999999,
+      "north": 27.3,
+      "lon_centre": 251.0,
+      "lon_half_width": 13.5
+    },
+    "strength": 70.0,
+    "change": 5.0
+  },
+  {
+    "name": "bebinca-2024-2024091118",
+    "population": "tropical",
+    "deepens": false,
+    "window_opens": "2024-09-11T18",
+    "lat": 13.2,
+    "lon": 144.3,
+    "box": {
+      "south": 3.1999999999999993,
+      "north": 35.3,
+      "lon_centre": 138.5,
+      "lon_half_width": 15.800000000000011
+    },
+    "strength": 50.0,
+    "change": -10.0
+  },
+  {
+    "name": "haikui-2023-2023083000",
+    "population": "tropical",
+    "deepens": false,
+    "window_opens": "2023-08-30T00",
+    "lat": 19.0,
+    "lon": 138.2,
+    "box": {
+      "south": 9.0,
+      "north": 32.1,
+      "lon_centre": 133.85,
+      "lon_half_width": 14.349999999999994
+    },
+    "strength": 55.0,
+    "change": 0.0
+  },
+  {
+    "name": "hector-2024-2024082700",
+    "population": "tropical",
+    "deepens": false,
+    "window_opens": "2024-08-27T00",
+    "lat": 15.9,
+    "lon": 237.3,
+    "box": {
+      "south": 5.9,
+      "north": 27.6,
+      "lon_centre": 231.75,
+      "lon_half_width": 15.550000000000011
+    },
+    "strength": 50.0,
+    "change": -5.0
+  },
+  {
+    "name": "sanvu-2023-2023042012",
+    "population": "tropical",
+    "deepens": false,
+    "window_opens": "2023-04-20T12",
+    "lat": 5.3,
+    "lon": 158.5,
+    "box": {
+      "south": -4.7,
+      "north": 20.3,
+      "lon_centre": 155.85,
+      "lon_half_width": 12.650000000000006
+    },
+    "strength": 40.0,
+    "change": 0.0
+  },
+  {
+    "name": "damrey-2023-2023082500",
+    "population": "tropical",
+    "deepens": false,
+    "window_opens": "2023-08-25T00",
+    "lat": 16.4,
+    "lon": 149.7,
+    "box": {
+      "south": 6.399999999999999,
+      "north": 41.7,
+      "lon_centre": 151.45,
+      "lon_half_width": 14.049999999999997
+    },
+    "strength": 40.0,
+    "change": 10.0
+  },
+  {
+    "name": "hone-2024-2024082600",
+    "population": "tropical",
+    "deepens": false,
+    "window_opens": "2024-08-26T00",
+    "lat": 17.9,
+    "lon": 206.2,
+    "box": {
+      "south": 7.899999999999999,
+      "north": 30.2,
+      "lon_centre": 199.85,
+      "lon_half_width": 16.349999999999994
+    },
+    "strength": 60.0,
+    "change": -10.0
+  },
+  {
+    "name": "barijat-2024-2024100700",
+    "population": "tropical",
+    "deepens": false,
+    "window_opens": "2024-10-07T00",
+    "lat": 16.7,
+    "lon": 145.6,
+    "box": {
+      "south": 6.699999999999999,
+      "north": 35.9,
+      "lon_centre": 147.15,
+      "lon_half_width": 11.849999999999994
+    },
+    "strength": 40.0,
+    "change": -10.0
+  },
+  {
+    "name": "kenneth-2023-2023092012",
+    "population": "tropical",
+    "deepens": false,
+    "window_opens": "2023-09-20T12",
+    "lat": 14.7,
+    "lon": 241.2,
+    "box": {
+      "south": 4.699999999999999,
+      "north": 30.0,
+      "lon_centre": 237.55,
+      "lon_half_width": 13.650000000000006
+    },
+    "strength": 45.0,
+    "change": -5.0
+  },
+  {
+    "name": "prapiroon-2024-2024072006",
+    "population": "tropical",
+    "deepens": false,
+    "window_opens": "2024-07-20T06",
+    "lat": 14.2,
+    "lon": 117.8,
+    "box": {
+      "south": 4.199999999999999,
+      "north": 30.1,
+      "lon_centre": 113.2,
+      "lon_half_width": 14.599999999999994
+    },
+    "strength": 35.0,
+    "change": 0.0
+  },
+  {
+    "name": "bret-2023-2023062206",
+    "population": "tropical",
+    "deepens": false,
+    "window_opens": "2023-06-22T06",
+    "lat": 12.7,
+    "lon": 309.3,
+    "box": {
+      "south": 2.6999999999999993,
+      "north": 23.5,
+      "lon_centre": 300.05,
+      "lon_half_width": 19.25
+    },
+    "strength": 60.0,
+    "change": -10.0
+  },
+  {
+    "name": "margot-2023-2023091200",
+    "population": "tropical",
+    "deepens": false,
+    "window_opens": "2023-09-12T00",
+    "lat": 24.0,
+    "lon": 320.0,
+    "box": {
+      "south": 14.0,
+      "north": 45.1,
+      "lon_centre": 320.0,
+      "lon_half_width": 10.699999999999989
+    },
+    "strength": 70.0,
+    "change": 5.0
+  },
+  {
+    "name": "yun-yeung-2023-2023090612",
+    "population": "tropical",
+    "deepens": false,
+    "window_opens": "2023-09-06T12",
+    "lat": 22.7,
+    "lon": 132.0,
+    "box": {
+      "south": 12.7,
+      "north": 43.6,
+      "lon_centre": 135.0,
+      "lon_half_width": 13.0
+    },
+    "strength": 40.0,
+    "change": 5.0
+  },
+  {
+    "name": "jongdari-2024-2024081906",
+    "population": "tropical",
+    "deepens": false,
+    "window_opens": "2024-08-19T06",
+    "lat": 24.2,
+    "lon": 125.9,
+    "box": {
+      "south": 14.2,
+      "north": 49.0,
+      "lon_centre": 126.7,
+      "lon_half_width": 11.200000000000003
+    },
+    "strength": 35.0,
+    "change": -5.0
+  },
+  {
+    "name": "cimaron-2024-2024092506",
+    "population": "tropical",
+    "deepens": false,
+    "window_opens": "2024-09-25T06",
+    "lat": 27.8,
+    "lon": 134.2,
+    "box": {
+      "south": 17.8,
+      "north": 38.8,
+      "lon_centre": 133.55,
+      "lon_half_width": 11.649999999999991
+    },
+    "strength": 35.0,
+    "change": -10.0
+  },
+  {
+    "name": "carlotta-2024-2024080300",
+    "population": "tropical",
+    "deepens": false,
+    "window_opens": "2024-08-03T00",
+    "lat": 17.8,
+    "lon": 247.6,
+    "box": {
+      "south": 7.800000000000001,
+      "north": 29.9,
+      "lon_centre": 241.1,
+      "lon_half_width": 16.5
+    },
+    "strength": 80.0,
+    "change": -10.0
+  },
+  {
+    "name": "nigel-2023-2023091912",
+    "population": "tropical",
+    "deepens": false,
+    "window_opens": "2023-09-19T12",
+    "lat": 26.8,
+    "lon": 308.9,
+    "box": {
+      "south": 16.8,
+      "north": 51.3,
+      "lon_centre": 309.25,
+      "lon_half_width": 14.450000000000003
+    },
+    "strength": 80.0,
+    "change": 0.0
+  },
+  {
+    "name": "gert-2023-2023090300",
+    "population": "tropical",
+    "deepens": false,
+    "window_opens": "2023-09-03T00",
+    "lat": 27.7,
+    "lon": 305.4,
+    "box": {
+      "south": 17.6,
+      "north": 49.4,
+      "lon_centre": 307.35,
+      "lon_half_width": 11.950000000000003
+    },
+    "strength": 50.0,
+    "change": -5.0
+  },
+  {
+    "name": "eugene-2023-2023080600",
+    "population": "tropical",
+    "deepens": false,
+    "window_opens": "2023-08-06T00",
+    "lat": 16.3,
+    "lon": 255.7,
+    "box": {
+      "south": 6.300000000000001,
+      "north": 35.5,
+      "lon_centre": 247.39999999999998,
+      "lon_half_width": 18.30000000000001
+    },
+    "strength": 45.0,
+    "change": 5.0
+  }
+]

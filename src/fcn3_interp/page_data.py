@@ -43,6 +43,7 @@ from fcn3_interp.sun import (
     BlockwiseSun,
     NightlessSun,
     clock_label,
+    cos_zenith,
     hours_moved,
     parse_clock,
     sun_time,
@@ -95,14 +96,21 @@ def local_time_cycle(t2m: xr.DataArray, land: xr.DataArray) -> dict[str, list[fl
     }
 
 
+def observed_local_cycle(era5_t2m: xr.DataArray, land: xr.DataArray, lead: np.timedelta64) -> list[float]:
+    """ERA5's land temperature anomaly by local solar hour at the forecasts' valid times."""
+    observed = era5_t2m.sel(lead_time=[lead]).expand_dims(clock=["true"], member=[0])
+    return local_time_cycle(observed, land)["true"]
+
+
 def example_map(t2m: xr.DataArray, land: xr.DataArray) -> dict:
-    """One forecast's temperature change beside the change in daylight that caused it."""
+    """One forecast's temperature change beside the two changes in the Sun that could explain it."""
     every_nth = slice(None, None, _MAP_THINNING)
     step = t2m.sel(start=_MAP_START, member=0).isel(lead_time=0)
     change = (step.sel(clock=_MAP_CLOCK) - step.sel(clock="true")).isel(lat=every_nth, lon=every_nth)
     lat, lon = change.lat.values, change.lon.values
     told = sun_time(parse_clock(_MAP_CLOCK), _MAP_START, _MAP_START)
     daylight = sunlight_over_step(told, lat, lon) - sunlight_over_step(_MAP_START, lat, lon)
+    instant = cos_zenith(told, lat, lon) - cos_zenith(_MAP_START, lat, lon)
     return {
         "start": str(_MAP_START),
         "shift_hours": parse_clock(_MAP_CLOCK).hours,
@@ -111,6 +119,7 @@ def example_map(t2m: xr.DataArray, land: xr.DataArray) -> dict:
         "land": land.isel(lat=every_nth, lon=every_nth).values.astype(int).tolist(),
         "temperature_change": change.values.round(2).tolist(),
         "daylight_change": daylight.round(3).tolist(),
+        "instant_change": instant.round(3).tolist(),
     }
 
 
@@ -304,6 +313,7 @@ def page_data(experiment: Experiment, root: Path) -> dict:
             "rigid_shift_misfit": round(stays.rigid_shift_misfit, 3),
         },
         "local_cycle": local_time_cycle(t2m, land),
+        "observed_cycle": observed_local_cycle(reference.era5_t2m, land, t2m.lead_time.values[0]),
         "steps": [
             {
                 "shift_hours": parse_clock(s.clock).hours,

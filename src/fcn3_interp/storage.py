@@ -1,7 +1,10 @@
 """Where forecasts and reference data live on disk."""
 
 from collections.abc import Sequence
+import os
 from pathlib import Path
+import shutil
+import socket
 
 import numpy as np
 import pandas as pd
@@ -38,9 +41,26 @@ def reference_path(root: Path | str, experiment_name: str) -> Path:
     return Path(root) / experiment_name / "reference.zarr"
 
 
-def save_run(result: xr.DataArray, path: Path) -> None:
+def store_whole(dataset: xr.Dataset, path: Path) -> None:
+    """Write a zarr store under a name of this writer's own, then move it into place.
+
+    A job cut off mid-write leaves nothing that looks stored. Where two jobs
+    write the same store at once, the first whole copy stays and the other is
+    discarded.
+    """
     path.parent.mkdir(parents=True, exist_ok=True)
-    result.to_dataset(name="forecast").to_zarr(path, mode="w")
+    unfinished = path.with_name(f"{path.name}.unfinished-{socket.gethostname()}-{os.getpid()}")
+    dataset.to_zarr(unfinished, mode="w")
+    try:
+        unfinished.rename(path)
+    except OSError:
+        if not path.exists():
+            raise
+        shutil.rmtree(unfinished)
+
+
+def save_run(result: xr.DataArray, path: Path) -> None:
+    store_whole(result.to_dataset(name="forecast"), path)
 
 
 def _load_run(path: Path, variables: Sequence[str]) -> xr.DataArray:
@@ -110,13 +130,25 @@ def reference_dataset(
                 coords={"start": t2m.time.values, "lead_time": t2m.lead_time.values, **grid},
             ),
             "land": xr.DataArray(np.asarray(land.values) > 0.5, dims=("lat", "lon"), coords=grid),
-        }
+        },
+        attrs={"thinning": thinning},
     )
 
 
 def save_reference(reference: xr.Dataset, path: Path) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    reference.to_zarr(path, mode="w")
+    store_whole(reference, path)
+
+
+def reference_fits(path: Path, experiment: Experiment) -> bool:
+    """Whether a stored reference covers exactly the experiment's starts, leads and grid."""
+    stored = xr.open_zarr(path)
+    return (
+        stored.attrs.get("thinning") == experiment.thinning
+        and np.array_equal(stored.start.values.astype("datetime64[h]"), np.array(experiment.starts, "datetime64[h]"))
+        and np.array_equal(
+            stored.lead_time.values.astype("timedelta64[h]"), reference_leads(experiment).astype("timedelta64[h]")
+        )
+    )
 
 
 def load_reference(root: Path | str, experiment: Experiment) -> xr.Dataset:

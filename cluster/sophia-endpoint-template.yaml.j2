@@ -1,0 +1,27 @@
+endpoint_setup:  {{ endpoint_setup|default() }}
+idle_heartbeats_soft: 10
+idle_heartbeats_hard: 100
+engine:
+ type: GlobusComputeEngine
+ max_retries_on_system_failure: 2
+ max_workers_per_node: 100
+ address:
+   type: address_by_interface
+   ifname: bond0.2210
+ provider:
+   type: PBSProProvider
+   # Jobs must run the same Globus Compute software as this endpoint, reach the internet through
+   # the proxy, and keep groundhog's environments on Eagle when the job can see it. The caller's
+   # worker_init arrives as a quoted string; its opening quote is dropped to join it on.
+   worker_init: {{ '"export PATH=/home/hholb/my_endpoint/.venv/bin:/home/hholb/.local/bin:$PATH; export HTTP_PROXY=http://proxy.alcf.anl.gov:3128 HTTPS_PROXY=http://proxy.alcf.anl.gov:3128 http_proxy=http://proxy.alcf.anl.gov:3128 https_proxy=http://proxy.alcf.anl.gov:3128; if [ -d /lus/eagle/projects/Garden-Ai ]; then export GROUNDHOG_CACHE_DIR=/lus/eagle/projects/Garden-Ai/$USER/groundhog; fi; ' ~ (worker_init|default('""'))[1:] }}
+   launcher:
+       type: SimpleLauncher
+   queue: {{ queue|default("by-gpu") }}
+   select_options: ngpus={{ ngpus|default(8) }}
+   account: {{ account|default("Garden-Ai") }}
+   scheduler_options: {{ scheduler_options|default('"#PBS -l filesystems=home"') }}
+   min_blocks: 0
+   max_blocks: 1
+   init_blocks: 1
+   walltime: {{ walltime| default("30:00") }}
+   nodes_per_block: 1

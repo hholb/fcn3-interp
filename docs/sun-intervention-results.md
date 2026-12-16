@@ -29,7 +29,7 @@ like heating a state that persists, not telling the time.
   how fast the night cools by the Sun; most of it is unexplained.
 - The model reads the Sun from the whole globe, not place by place. Removing
   the Sun's night-time values cools sunlit land far away by about 1 K, and the
-  response in the dark is unchanged when the Sun input there is made identical.
+  response in the dark persists when the Sun input there is made identical.
 
 - Inside the model, three of the ten processing blocks carry almost all of the
   Sun's effect: two that work on whole-globe patterns and one local block. The
@@ -278,8 +278,8 @@ Share of the pacing prediction seen deeper than 12°, with its correlation:
 
 With the night-time values removed, the Sun input is identical under both
 clocks wherever it is dark under both. If the response there came from those
-values it would vanish. It is as large or larger, and its pacing signature is
-unchanged. The model must be working out the time of night from where daylight
+values it would vanish. It persists: larger out to 30° below the horizon,
+slightly smaller beyond, and its pacing signature is unchanged. The model must be working out the time of night from where daylight
 is elsewhere on the globe.
 
 Two cautions:

@@ -1,0 +1,829 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Storm Signals in FourCastNet3 — Experimental Plan & Technical Briefing</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet">
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f6f4ef;
+    --surface: #ffffff;
+    --surface-subtle: #efece5;
+    --ink: #141920;
+    --ink-2: #424c58;
+    --ink-3: #6c7684;
+    --rule: rgba(20, 25, 32, 0.11);
+    --rule-strong: rgba(20, 25, 32, 0.22);
+    --c1: #1d5fa7;
+    --c2: #c95224;
+    --c3: #147a63;
+    --c4: #6d4c9f;
+    --cool: #1d5fa7;
+    --warm: #c93b2b;
+    --neutral: #ebe8e0;
+    --good: #147a63;
+    --warn: #b87408;
+    --shadow: 0 1px 2px rgba(20, 25, 32, 0.04), 0 8px 24px rgba(20, 25, 32, 0.04);
+    --font-display: "Newsreader", Georgia, "Times New Roman", serif;
+    --font-body: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --bg: #101419;
+      --surface: #171d24;
+      --surface-subtle: #1e2630;
+      --ink: #edf1f5;
+      --ink-2: #b4bec9;
+      --ink-3: #7d8998;
+      --rule: rgba(237, 241, 245, 0.10);
+      --rule-strong: rgba(237, 241, 245, 0.22);
+      --c1: #5499e8;
+      --c2: #eb7a4d;
+      --c3: #36b394;
+      --c4: #a584db;
+      --cool: #478ee0;
+      --warm: #e05a4d;
+      --neutral: #242d38;
+      --good: #36b394;
+      --warn: #e0a33a;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 28px rgba(0, 0, 0, 0.25);
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #101419;
+    --surface: #171d24;
+    --surface-subtle: #1e2630;
+    --ink: #edf1f5;
+    --ink-2: #b4bec9;
+    --ink-3: #7d8998;
+    --rule: rgba(237, 241, 245, 0.10);
+    --rule-strong: rgba(237, 241, 245, 0.22);
+    --c1: #5499e8;
+    --c2: #eb7a4d;
+    --c3: #36b394;
+    --c4: #a584db;
+    --cool: #478ee0;
+    --warm: #e05a4d;
+    --neutral: #242d38;
+    --good: #36b394;
+    --warn: #e0a33a;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 10px 28px rgba(0, 0, 0, 0.25);
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: var(--font-body); font-size: 15.5px; line-height: 1.62;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .topbar {
+    position: sticky; top: 0; z-index: 30;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    backdrop-filter: blur(12px); border-bottom: 1px solid var(--rule);
+  }
+  .topbar-inner {
+    max-width: 78rem; margin: 0 auto; padding: 0.7rem 1.5rem;
+    display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  }
+  .brand {
+    display: flex; align-items: center; gap: 0.65rem;
+    font-family: var(--font-mono); font-size: 0.78rem; letter-spacing: 0.04em;
+    text-transform: uppercase; color: var(--ink-2); text-decoration: none;
+  }
+  .brand-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c2); }
+  .nav-links { display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap; }
+  .nav-links a {
+    font-size: 0.82rem; color: var(--ink-2); text-decoration: none;
+    padding: 0.3rem 0.65rem; border-radius: 6px; transition: background 0.15s, color 0.15s;
+  }
+  .nav-links a:hover { background: var(--surface-subtle); color: var(--ink); }
+  .nav-links a.active { background: var(--ink); color: var(--bg); font-weight: 500; }
+  .theme-btn {
+    border: 1px solid var(--rule-strong); background: var(--surface); color: var(--ink-2);
+    font-family: var(--font-mono); font-size: 0.74rem; padding: 0.28rem 0.6rem;
+    border-radius: 6px; cursor: pointer;
+  }
+  .theme-btn:hover { color: var(--ink); border-color: var(--ink-3); }
+
+  .shell {
+    max-width: 78rem; margin: 0 auto; padding: 2.5rem 1.5rem 5rem;
+    display: grid; grid-template-columns: 13.5rem minmax(0, 1fr); gap: 3rem; align-items: start;
+  }
+  .toc {
+    position: sticky; top: 4.5rem; display: flex; flex-direction: column; gap: 0.15rem;
+    border-right: 1px solid var(--rule); padding-right: 1.25rem;
+  }
+  .toc-title { font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-3); margin-bottom: 0.5rem; }
+  .toc a { font-size: 0.82rem; color: var(--ink-3); text-decoration: none; padding: 0.3rem 0.55rem; border-radius: 5px; border-left: 2px solid transparent; transition: all 0.15s; }
+  .toc a:hover { color: var(--ink); background: var(--surface-subtle); }
+  .toc a.active { color: var(--ink); font-weight: 500; border-left-color: var(--c1); background: var(--surface-subtle); }
+  @media (max-width: 960px) {
+    .shell { grid-template-columns: 1fr; gap: 1.5rem; padding-top: 1.75rem; }
+    .toc { position: static; flex-direction: row; flex-wrap: wrap; border-right: none; border-bottom: 1px solid var(--rule); padding: 0 0 0.9rem; gap: 0.3rem; }
+    .toc-title { width: 100%; margin-bottom: 0.25rem; }
+    .toc a { border-left: none; padding: 0.22rem 0.5rem; font-size: 0.78rem; }
+  }
+
+  main { display: flex; flex-direction: column; gap: 3.4rem; min-width: 0; }
+  section { display: flex; flex-direction: column; gap: 1.15rem; scroll-margin-top: 4.5rem; }
+
+  .hero { display: flex; flex-direction: column; gap: 0.9rem; padding-bottom: 1.75rem; border-bottom: 1px solid var(--rule); }
+  .meta-strip { display: flex; flex-wrap: wrap; gap: 0.5rem 1.1rem; align-items: center; font-family: var(--font-mono); font-size: 0.76rem; color: var(--ink-3); }
+  .pill { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.15rem 0.55rem; border-radius: 999px; background: color-mix(in srgb, var(--warn) 15%, transparent); color: var(--warn); font-weight: 600; }
+  .pill-ill { display: inline-flex; align-items: center; padding: 0.14rem 0.5rem; border-radius: 999px; background: var(--surface-subtle); border: 1px solid var(--rule-strong); font-family: var(--font-mono); font-size: 0.69rem; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-3); }
+  h1 { font-family: var(--font-display); font-size: clamp(2.1rem, 3.8vw, 3rem); font-weight: 500; line-height: 1.12; letter-spacing: -0.015em; margin: 0; max-width: 45rem; }
+  .lede { font-size: 1.12rem; color: var(--ink-2); max-width: 46rem; line-height: 1.6; margin: 0; }
+  .sec-kicker { font-family: var(--font-mono); font-size: 0.74rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--c1); font-weight: 500; }
+  h2 { font-family: var(--font-display); font-size: 1.75rem; font-weight: 500; line-height: 1.2; letter-spacing: -0.01em; margin: 0; }
+  h3 { font-size: 0.98rem; font-weight: 600; margin: 0; color: var(--ink); }
+  p { margin: 0; }
+  .prose { max-width: 46rem; color: var(--ink-2); }
+  .prose strong { color: var(--ink); font-weight: 600; }
+  code { font-family: var(--font-mono); font-size: 0.84em; background: var(--surface-subtle); padding: 0.1rem 0.35rem; border-radius: 4px; color: var(--ink); }
+
+  .grid { display: grid; gap: 1rem; }
+  .grid-2 { grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); }
+  .grid-3 { grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+  .grid-4 { grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr)); }
+  .side { display: grid; grid-template-columns: minmax(15rem, 21rem) 1fr; gap: 1.5rem; align-items: center; }
+  @media (max-width: 720px) { .side { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--surface); border: 1px solid var(--rule);
+    border-radius: 10px; padding: 1.2rem 1.35rem; box-shadow: var(--shadow);
+    display: flex; flex-direction: column; gap: 0.65rem;
+  }
+  .callout {
+    background: var(--surface-subtle); border-left: 3px solid var(--warn);
+    border-radius: 0 8px 8px 0; padding: 0.9rem 1.15rem; font-size: 0.92rem; color: var(--ink-2);
+  }
+  .callout.info { border-left-color: var(--c1); }
+  .callout strong { color: var(--ink); }
+
+  .tile { gap: 0.25rem; padding: 0.95rem 1.1rem; }
+  .tile-val { font-family: var(--font-mono); font-size: 1.75rem; font-weight: 600; line-height: 1.1; color: var(--ink); }
+  .tile-lbl { font-size: 0.83rem; color: var(--ink-2); }
+  .tile-sub { font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink-3); }
+
+  .stage-card { position: relative; }
+  .stage-num {
+    font-family: var(--font-mono); font-size: 0.72rem; font-weight: 600;
+    color: var(--c1); text-transform: uppercase; letter-spacing: 0.06em;
+  }
+  .fail-note { font-size: 0.8rem; color: var(--ink-3); border-top: 1px solid var(--rule); padding-top: 0.5rem; margin-top: auto; }
+
+  .seg { display: inline-flex; background: var(--surface-subtle); padding: 3px; border-radius: 8px; border: 1px solid var(--rule); flex-wrap: wrap; }
+  .seg button {
+    border: none; background: transparent; color: var(--ink-2);
+    font-family: var(--font-mono); font-size: 0.74rem; padding: 0.28rem 0.68rem;
+    border-radius: 6px; cursor: pointer; transition: all 0.15s;
+  }
+  .seg button.active { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+
+  figure { margin: 0; }
+  .fig-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 0.75rem; }
+  .fig-sub { font-size: 0.85rem; color: var(--ink-3); margin-top: 0.15rem; }
+  figcaption { font-size: 0.81rem; color: var(--ink-3); border-top: 1px solid var(--rule); padding-top: 0.65rem; }
+  .plot svg { display: block; width: 100%; overflow: visible; }
+  .legend { display: flex; flex-wrap: wrap; gap: 0.4rem 1.2rem; font-size: 0.8rem; color: var(--ink-2); }
+  .legend span { display: inline-flex; align-items: center; gap: 0.4rem; }
+  .key-line { display: inline-block; width: 18px; height: 2.5px; border-radius: 2px; }
+  .key-box { display: inline-block; width: 11px; height: 11px; border-radius: 2px; }
+  .k1 { background: var(--c1); } .k2 { background: var(--c2); } .k3 { background: var(--c3); } .k4 { background: var(--c4); }
+
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 0.86rem; }
+  th, td { text-align: left; padding: 0.55rem 0.85rem 0.55rem 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  th { font-family: var(--font-mono); font-size: 0.73rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-3); font-weight: 500; }
+  .badge { font-family: var(--font-mono); font-size: 0.72rem; padding: 0.15rem 0.48rem; border-radius: 5px; font-weight: 500; white-space: nowrap; }
+  .b-best { background: color-mix(in srgb, var(--good) 14%, transparent); color: var(--good); }
+  .b-mid { background: color-mix(in srgb, var(--c1) 14%, transparent); color: var(--c1); }
+  .b-low { background: var(--surface-subtle); color: var(--ink-3); }
+  .b-run { background: color-mix(in srgb, var(--warn) 16%, transparent); color: var(--warn); }
+
+  ul.clean { margin: 0; padding-left: 1.15rem; color: var(--ink-2); max-width: 47rem; display: flex; flex-direction: column; gap: 0.55rem; }
+  ul.clean strong { color: var(--ink); }
+
+  .colorbar { display: flex; flex-direction: column; gap: 0.2rem; font-family: var(--font-mono); font-size: 0.72rem; color: var(--ink-3); margin-top: 0.4rem; }
+  .colorbar .ramp { height: 7px; border-radius: 4px; background: linear-gradient(to right, var(--cool), var(--neutral), var(--warm)); }
+  .colorbar .ends { display: flex; justify-content: space-between; }
+
+  /* SVG styles */
+  .grid-line { stroke: var(--rule); stroke-width: 1; }
+  .axis-line { stroke: var(--rule-strong); stroke-width: 1.2; }
+  .tick { fill: var(--ink-3); font-family: var(--font-mono); font-size: 10.5px; }
+  .lbl { fill: var(--ink-2); font-family: var(--font-body); font-size: 11.5px; }
+  .lbl-strong { fill: var(--ink); font-family: var(--font-body); font-size: 12px; font-weight: 600; }
+  .lbl-mono { fill: var(--ink-3); font-family: var(--font-mono); font-size: 10.5px; }
+  .line { fill: none; stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+  .s1 { stroke: var(--c1); } .s2 { stroke: var(--c2); } .s3 { stroke: var(--c3); } .s4 { stroke: var(--c4); }
+  .f1 { fill: var(--c1); } .f2 { fill: var(--c2); } .f3 { fill: var(--c3); } .f4 { fill: var(--c4); }
+  .dot { stroke: var(--surface); stroke-width: 1.8; }
+  .baseline { stroke: var(--ink-3); stroke-width: 1.5; stroke-dasharray: 5 4; fill: none; }
+  .null-line { stroke: var(--rule-strong); stroke-width: 1.8; fill: none; }
+  .box { fill: var(--surface); stroke: var(--rule-strong); stroke-width: 1.2; }
+  .stream { fill: color-mix(in srgb, var(--c1) 14%, var(--surface)); stroke: var(--c1); stroke-width: 1.4; }
+  .blk { fill: var(--surface); stroke: var(--ink-3); stroke-width: 1.3; }
+  .blk-global { fill: var(--c1); stroke: var(--c1); }
+  .blk-txt { fill: var(--ink); font-family: var(--font-mono); font-size: 11px; font-weight: 600; }
+  .blk-txt-inv { fill: #ffffff; font-family: var(--font-mono); font-size: 11px; font-weight: 600; }
+  .arrow { stroke: var(--ink-3); stroke-width: 1.4; fill: none; }
+  .hi-patch { stroke: var(--c2); stroke-width: 2.6; fill: none; stroke-linecap: round; }
+  .hi-unit { stroke: var(--c3); stroke-width: 2.6; fill: none; }
+  .ring-path { stroke: var(--surface); stroke-width: 1.6; transition: opacity 0.15s; }
+  .ring-path:hover { opacity: 0.8; }
+
+  dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 0.85rem 1.75rem; margin: 0; }
+  dl div { display: flex; flex-direction: column; gap: 0.15rem; border-top: 1px solid var(--rule); padding-top: 0.55rem; }
+  dt { font-family: var(--font-mono); font-size: 0.8rem; font-weight: 600; color: var(--ink); }
+  dd { margin: 0; font-size: 0.86rem; color: var(--ink-2); }
+
+  footer {
+    border-top: 1px solid var(--rule); padding-top: 1.25rem;
+    color: var(--ink-3); font-size: 0.82rem; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem;
+  }
+  footer a { color: var(--c1); text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
+  @media print { .topbar, .toc { display: none; } .shell { grid-template-columns: 1fr; } .card { break-inside: avoid; box-shadow: none; } }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="#overview"><span class="brand-dot"></span>FCN3 Interpretability</a>
+    <nav class="nav-links">
+      <a href="sun-report.html">Sun Report</a>
+      <a href="sun-intervention-results.html">Full Sun Reference</a>
+      <a class="active" href="storm-signals-briefing.html">Storm Signals Plan</a>
+      <button class="theme-btn" id="theme-toggle" type="button">Theme</button>
+    </nav>
+  </div>
+</header>
+
+<div class="shell">
+  <aside class="toc" aria-label="Table of contents">
+    <span class="toc-title">On this page</span>
+    <a href="#overview">Overview & Goal</a>
+    <a href="#targets">1. Targets & Questions</a>
+    <a href="#architecture">2. Architecture & Hooks</a>
+    <a href="#protocol">3. Recording & Splits</a>
+    <a href="#gates">4. Four-Stage Validation</a>
+    <a href="#diagnostics">5. Diagnostic Figures</a>
+    <a href="#risks">6. Validity & Status</a>
+    <a href="#glossary">Quick Reference</a>
+  </aside>
+
+  <main>
+    <div class="hero" id="overview">
+      <div class="meta-strip">
+        <span class="pill">Experimental Plan · Pilot Queued</span>
+        <span>Model: FourCastNet3 (711M)</span>
+        <span>Compute: ALCF Sophia (A100) + Crux</span>
+        <span>Updated 2 December 2026</span>
+      </div>
+      <h1>Storm Signals Inside FourCastNet3</h1>
+      <p class="lede">Does FourCastNet3 construct internal representations of storm deepening and steering that go beyond standard meteorological predictors—or inform how future ML weather models should be architected? This document outlines our four-stage probing, causal patching, and feature-extraction pipeline.</p>
+    </div>
+
+    <div class="callout">
+      <strong>Status note:</strong> This is an active experimental plan, not a results report. Stage 0 (the 96-storm behavioral check) is running on ALCF Sophia, and the probing/recording pipeline is built and unit-tested. Charts marked <code>Illustration</code> use synthetic numbers to define our decision criteria before scoring real data.
+    </div>
+
+    <section id="targets">
+      <span class="sec-kicker">01 · Research Scope</span>
+      <h2>Three targets and three cross-cutting questions</h2>
+      <p class="prose">FCN3 is trained on 0.25° ERA5 reanalysis in 6-hour steps, with <strong>no sea surface temperature (SST), no precipitation/cloud fields, and no prior time step</strong>. Rather than forcing FCN3 onto sub-grid hurricane eyewall physics it cannot resolve, we prioritize synoptic phenomena where ERA5 and FCN3 are genuinely strong.</p>
+
+      <div class="card table-wrap">
+        <table>
+          <thead><tr><th>Target</th><th>Ground Truth</th><th>Scientific Rationale</th><th>Expectation</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><strong>1. Winter bombogenesis</strong><br><span style="font-size:0.8rem;color:var(--ink-3)">Primary target</span></td>
+              <td>ERA5 depth below surroundings (6 h &amp; 24 h)</td>
+              <td>Extratropical explosive cyclones (~1,000 km) are well resolved in ERA5 (~27 hPa/day). Deepening couples upper-level troughs, low-level baroclinicity, and diabatic moisture inflow—which FCN3 must represent without rain/latent-heat inputs.</td>
+              <td><span class="badge b-best">Best chance of insight</span></td>
+            </tr>
+            <tr>
+              <td><strong>2. Tropical cyclone track</strong><br><span style="font-size:0.8rem;color:var(--ink-3)">Method &amp; architecture test</span></td>
+              <td>IBTrACS best-track motion (Δx, Δy at 6 h &amp; 24 h)</td>
+              <td>6-hour motion is dominated by deep-layer steering wind, so a clean internal signal should exist. Used to validate the pipeline and test whether global SFNO blocks (<code>0, 5</code>) vs. local conv blocks compute steering.</td>
+              <td><span class="badge b-mid">Strong signal, likely known</span></td>
+            </tr>
+            <tr>
+              <td><strong>3. Tropical deepening</strong><br><span style="font-size:0.8rem;color:var(--ink-3)">Long shot (zero extra GPU cost)</span></td>
+              <td>ERA5 depth &amp; IBTrACS best-track wind</td>
+              <td>ERA5 severely under-resolves hurricane cores. Scored for free from the same recordings to test whether latent channels carry residual information about real intensification that the coarse output pressure cannot express.</td>
+              <td><span class="badge b-low">Long shot</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="grid grid-3">
+        <div class="card">
+          <h3>Missing-physics proxies</h3>
+          <p class="prose" style="font-size:0.88rem">Without SST or precipitation inputs, what atmospheric features stand in for warm-ocean heat flux and diabatic latent heating during bombogenesis?</p>
+        </div>
+        <div class="card">
+          <h3>Global vs. local division of labor</h3>
+          <p class="prose" style="font-size:0.88rem">The Sun study found a sharp split between SFNO blocks (<code>0, 5</code>) and local blocks. How is storm steering vs. intensification partitioned across them?</p>
+        </div>
+        <div class="card">
+          <h3>Hits vs. misses contrast</h3>
+          <p class="prose" style="font-size:0.88rem">Comparing explosive winter lows FCN3 deepens accurately against matched storms it misses isolates failure modes better than global regressions alone.</p>
+        </div>
+      </div>
+
+      <figure class="card">
+        <div class="fig-head">
+          <div>
+            <h3>Why winter bombs come first: the ERA5 resolution gap</h3>
+            <p class="fig-sub">Hurricane Milton (Oct 2024) central pressure anomaly below 1,013 hPa in IBTrACS best track vs. 0.25° ERA5.</p>
+          </div>
+          <span class="badge b-mid">Real data</span>
+        </div>
+        <div class="plot">
+          <svg viewBox="0 0 720 112" role="img" aria-label="Hurricane Milton 908 hPa in best track versus 993 hPa in ERA5">
+            <line class="axis-line" x1="220" y1="16" x2="220" y2="98"/>
+            <text class="lbl" x="210" y="42" text-anchor="end">IBTrACS best track</text>
+            <rect class="f1" x="220" y="26" width="315" height="24" rx="4"/>
+            <text class="lbl-strong" x="544" y="42">908 hPa (−105 hPa)</text>
+            <text class="lbl" x="210" y="84" text-anchor="end">ERA5 (0.25° training grid)</text>
+            <rect class="f2" x="220" y="68" width="60" height="24" rx="4"/>
+            <text class="lbl-strong" x="289" y="84">993 hPa (−20 hPa)</text>
+          </svg>
+        </div>
+        <figcaption>Figure 1. A hurricane eyewall (20–50 km radius) sits below ERA5's effective resolution, so FCN3 never sees true rapid intensification in training. Extratropical winter storms span ~1,000 km and are captured near full depth.</figcaption>
+      </figure>
+    </section>
+
+    <section id="architecture">
+      <span class="sec-kicker">02 · Model Anatomy & Interventions</span>
+      <h2>Residual stream and three experimental hooks</h2>
+      <p class="prose">FCN3 encodes 72 atmospheric fields (5 variables × 13 pressure levels + 7 surface variables on a 0.25° grid) into a <strong>641-channel residual stream</strong> on a ~0.5° Gaussian grid. Ten residual blocks sequentially read from and add to this stream—each applying spatial mixing (global SFNO in blocks <code>0, 5</code>; local convolutions in <code>1–4, 6–9</code>), a 1,354-unit MLP nonlinearity, and a linear write-back projection. Every block also receives 36 auxiliary channels (land/sea mask, orography, <code>cos z</code>, and 8 stochastic noise maps).</p>
+
+      <figure class="card">
+        <div class="fig-head">
+          <div>
+            <h3>Interactive FCN3 forward pass &amp; intervention points</h3>
+            <p class="fig-sub">Select a stage to inspect where hooks attach during a single 6-hour step.</p>
+          </div>
+          <div class="seg" id="arch-mode">
+            <button type="button" class="active" data-mode="record">Stage 1–2: Record</button>
+            <button type="button" data-mode="patch">Stage 3: Patch / Steer</button>
+            <button type="button" data-mode="units">Stage 4: Unit Attribution</button>
+          </div>
+        </div>
+        <div class="plot" id="arch-svg"></div>
+        <p class="prose" style="font-size:0.88rem" id="arch-caption"></p>
+      </figure>
+    </section>
+
+    <section id="protocol">
+      <span class="sec-kicker">03 · Data & Spatial Pooling</span>
+      <h2>Storm-centered 8-sector pooling and strict year splits</h2>
+      <p class="prose">For each 6-hourly <strong>storm-state</strong> over ocean, we run one step of FCN3 with fixed noise and pool every block's 641-channel residual stream (plus the 72 starting weather fields) over <strong>3 concentric rings</strong> (<code>0–200</code>, <code>200–500</code>, <code>500–1,000 km</code>) × <strong>8 azimuthal sectors</strong>. Probes fit on 4 compass quarters (<code>641 × 12 = 7,692</code> features/block), while storing 8 sectors lets us rotate quarters to align with storm motion or vertical wind shear without re-running the GPU.</p>
+
+      <figure class="card">
+        <div class="fig-head">
+          <div>
+            <h3>Interactive storm-centered pooling geometry</h3>
+            <p class="fig-sub">Toggle orientation to see how 8 recorded sectors combine into 4 storm-relative quarters.</p>
+          </div>
+          <div class="seg" id="ring-mode">
+            <button type="button" class="active" data-rot="0">Compass (N/E/S/W)</button>
+            <button type="button" data-rot="1">Motion-Aligned (+45°)</button>
+            <button type="button" data-rot="2">Shear-Aligned (+90°)</button>
+          </div>
+        </div>
+        <div class="side">
+          <div class="plot" id="ring-svg"></div>
+          <div style="display:flex;flex-direction:column;gap:0.75rem">
+            <div class="grid grid-2">
+              <div class="card tile"><span class="tile-val">431</span><span class="tile-lbl">Winter pilot states</span><span class="tile-sub">N. Atlantic &amp; N. Pacific</span></div>
+              <div class="card tile"><span class="tile-val">457</span><span class="tile-lbl">Tropical pilot states</span><span class="tile-sub">NA, EP, WP basins</span></div>
+            </div>
+            <p class="prose" style="font-size:0.88rem"><strong>Tide-free deepening metric:</strong> Central pressure in the tropics oscillates 1–2 hPa every 6 h due to the semidiurnal atmospheric tide—comparable to 6-hour ERA5 deepening. We therefore measure storm intensity as <strong>depth below surroundings</strong> (mean MSLP in the <code>500–1,000 km</code> ring minus central MSLP).</p>
+            <p class="prose" style="font-size:0.88rem"><strong>Pilot speed:</strong> Recording + ERA5 fetch takes ~5 s/state (~1.5 GPU-hours for the ~900-state pilot; 15–30 GPU-hours for a 10k–20k full run).</p>
+          </div>
+        </div>
+      </figure>
+
+      <figure class="card">
+        <div class="fig-head">
+          <div>
+            <h3>Temporal split across FCN3 training and holdout years</h3>
+            <p class="fig-sub">Splits are strictly by storm (never splitting 6-hourly states of the same cyclone). 2016 is excluded because the FCN3 paper and model card disagree on it.</p>
+          </div>
+        </div>
+        <div class="plot">
+          <svg viewBox="0 0 760 132" role="img" aria-label="Year split timeline from 1980 to 2024">
+            <rect x="30" y="28" width="548" height="18" rx="4" fill="var(--surface-subtle)" stroke="var(--rule-strong)"/>
+            <text class="lbl-mono" x="36" y="21">FCN3 training (1980–2015 agreed; paper includes 2016)</text>
+            <rect class="f1" x="421" y="62" width="157" height="18" rx="4"/>
+            <text class="lbl-mono" x="421" y="55" style="fill:var(--c1);font-weight:600">Probe fit: 2005–2015</text>
+            <rect x="580" y="62" width="14" height="18" rx="3" fill="var(--warn)" opacity="0.5"/>
+            <text class="lbl-mono" x="587" y="96" text-anchor="middle" style="fill:var(--warn)">'16</text>
+            <rect class="f2" x="596" y="62" width="76" height="18" rx="4"/>
+            <text class="lbl-mono" x="596" y="55" style="fill:var(--c2);font-weight:600">Test: 17–21</text>
+            <rect class="f3" x="675" y="62" width="46" height="18" rx="4"/>
+            <text class="lbl-mono" x="675" y="55" style="fill:var(--c3);font-weight:600">Final: 22–24</text>
+            <line class="axis-line" x1="30" y1="90" x2="725" y2="90"/>
+            <text class="tick" x="30" y="108" text-anchor="middle">1980</text>
+            <text class="tick" x="186" y="108" text-anchor="middle">1990</text>
+            <text class="tick" x="342" y="108" text-anchor="middle">2000</text>
+            <text class="tick" x="421" y="108" text-anchor="middle">2005</text>
+            <text class="tick" x="596" y="108" text-anchor="middle">2017</text>
+            <text class="tick" x="675" y="108" text-anchor="middle">2022</text>
+            <text class="tick" x="721" y="108" text-anchor="middle">2024</text>
+          </svg>
+        </div>
+        <figcaption>Figure 3. Fitting probes on 2005–2015 asks what FCN3 learned in-distribution; scoring on 2017–2021 tests generalization; 2022–2024 is locked for a single final evaluation.</figcaption>
+      </figure>
+    </section>
+
+    <section id="gates">
+      <span class="sec-kicker">04 · Four-Stage Validation</span>
+      <h2>Four gates a signal must clear to count as a finding</h2>
+      <p class="prose">Each stage has a pre-defined stop condition. Rediscovering known synoptic physics (e.g., upper-trough tilt or deep-layer steering) is a valid characterization result, but <strong>"novel"</strong> is strictly defined as out-of-sample skill remaining after accounting for known predictors.</p>
+
+      <div class="grid grid-4">
+        <div class="card stage-card">
+          <span class="stage-num">Gate 1 · Existence</span>
+          <h3>Predicts held-out storms</h3>
+          <p class="prose" style="font-size:0.86rem">L2-regularized linear &amp; RBF kernel ridge probes on block activations achieve positive R² on 2017–2021 storms, clearing a 20-shuffle null ceiling.</p>
+          <p class="fail-note">Fail → No recoverable signal in this representation.</p>
+        </div>
+        <div class="card stage-card">
+          <span class="stage-num">Gate 2 · Value Added</span>
+          <h3>Beats external baselines</h3>
+          <p class="prose" style="font-size:0.86rem">Beats linear &amp; nonlinear probes on (a) known meteorological predictors, (b) raw starting weather, (c) past 12 h track/trend, and (d) FCN3's own 6 h forecast.</p>
+          <p class="fail-note">Fail → Model only encodes known or trivial features.</p>
+        </div>
+        <div class="card stage-card">
+          <span class="stage-num">Gate 3 · Causality</span>
+          <h3>Model relies on it</h3>
+          <p class="prose" style="font-size:0.86rem">Verified via <strong>paired-storm activation patching</strong> and <strong>forward-pattern steering</strong> (Σw, not raw probe weights w) against random &amp; 2,000 km placebos.</p>
+          <p class="fail-note">Fail → Epiphenomenal byproduct, not causally used.</p>
+        </div>
+        <div class="card stage-card">
+          <span class="stage-num">Gate 4 · Extraction</span>
+          <h3>Portable outside FCN3</h3>
+          <p class="prose" style="font-size:0.86rem">Trace to contributing MLP units (exact write share), map back to input weather patterns, and test that standalone formula on locked 2022–2024 storms.</p>
+          <p class="fail-note">Fail → Real mechanism, but locked inside network.</p>
+        </div>
+      </div>
+
+      <div class="callout info">
+        <strong>Why every probe is fitted twice (linear + RBF kernel):</strong> Textbook meteorological predictors—such as wind shear magnitude <code>√(Δu² + Δv²)</code> or upper-jet speed—are nonlinear in raw weather fields. Fitting both linear ridge and RBF kernel ridge ensures a block's linear probe does not appear "novel" merely because FCN3 computed a standard nonlinear formula.
+      </div>
+    </section>
+
+    <section id="diagnostics">
+      <span class="sec-kicker">05 · Expected Signatures</span>
+      <h2>What pass vs. fail looks like in Stages 2–4</h2>
+
+      <figure class="card">
+        <div class="fig-head">
+          <div>
+            <h3>Stage 2: Out-of-sample R² across blocks 0–9</h3>
+            <p class="fig-sub">Three canonical outcomes comparing block probes against external baselines and the 20-shuffle null floor.</p>
+          </div>
+          <span class="pill-ill">Illustration · synthetic</span>
+        </div>
+        <div class="legend">
+          <span><i class="key-line k1"></i>Block residual stream probe</span>
+          <span><i class="key-line" style="background:repeating-linear-gradient(to right, var(--ink-3) 0 5px, transparent 5px 9px)"></i>Best external baseline (known predictors / weather / 6 h forecast)</span>
+          <span><i class="key-line" style="background:var(--rule-strong)"></i>20-shuffle null max</span>
+        </div>
+        <div class="grid grid-3" id="stage2-scenarios"></div>
+        <figcaption>Figure 4. Only the third trajectory justifies Stage 3. Note: for 6-hour targets, block 9 sits right before the decoder, so late-block skill on 6 h outcomes localizes computation rather than proving extra information beyond FCN3's own forecast.</figcaption>
+      </figure>
+
+      <div class="grid grid-2">
+        <figure class="card">
+          <div class="fig-head">
+            <div>
+              <h3>Stage 3: Causal steering dose-response</h3>
+              <p class="fig-sub">ΔForecast central pressure (hPa) under forward-pattern steering (Σw) vs. two null controls.</p>
+            </div>
+            <span class="pill-ill">Illustration · synthetic</span>
+          </div>
+          <div class="plot" id="stage3-chart"></div>
+          <figcaption>Figure 5. Raw ridge weights <code>w</code> include suppressor terms in high dimensions (Haufe et al., 2014). We therefore test causality via paired-storm patching and covariance-projected forward patterns <code>Σw</code>.</figcaption>
+        </figure>
+
+        <figure class="card">
+          <div class="fig-head">
+            <div>
+              <h3>Stage 4: Input-weather pattern extraction</h3>
+              <p class="fig-sub">Example synoptic footprint (e.g. 300 hPa geopotential/wind) that drives a verified internal signal.</p>
+            </div>
+            <span class="pill-ill">Illustration · synthetic</span>
+          </div>
+          <div class="plot" id="stage4-ring" style="max-width:19rem;margin:0 auto"></div>
+          <div class="colorbar"><div class="ramp"></div><div class="ends"><span>suppresses signal</span><span>amplifies signal</span></div></div>
+          <figcaption>Figure 6. Extracted spatial patterns are evaluated directly on ERA5 inputs in 2022–2024 (no FCN3 required) and verified via targeted input perturbations.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="risks">
+      <span class="sec-kicker">06 · Validity & Progress</span>
+      <h2>Key threats to validity and current execution status</h2>
+      <div class="grid grid-2">
+        <div class="card">
+          <h3>Primary methodological safeguards</h3>
+          <ul class="clean" style="font-size:0.88rem">
+            <li><strong>Current-state confounding:</strong> Deep storms look different in every channel. Targets are strictly <em>changes</em>, and current depth/wind/latitude are always in the baseline.</li>
+            <li><strong>High-d overfitting (p = 7,692 vs. n ≈ 300 in pilot):</strong> L2 strength spans <code>10⁻³</code> to <code>10⁴</code> via storm-grouped 5-fold CV; hits at either boundary are flagged with <code>*</code>.</li>
+            <li><strong>Single-step noise variance:</strong> Before scaling past the pilot, we measure activation &amp; deepening sensitivity across multiple stochastic seeds on 10–20 states.</li>
+            <li><strong>Internal grid alignment:</strong> Because the inner ring (<code>0–200 km</code>) spans only a few ~55 km cells, we verify storm-center alignment on the reconstructed Gaussian grid.</li>
+          </ul>
+        </div>
+
+        <div class="card table-wrap">
+          <h3>Pipeline status (2 Dec 2026)</h3>
+          <table>
+            <thead><tr><th>Milestone</th><th>Purpose</th><th>Status</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Stage 0: Storm check</strong></td><td>96 storms (48 tropical, 48 winter), 8 members + single steps</td><td><span class="badge b-best">Passed, both kinds of storm</span></td></tr>
+              <tr><td><strong>Probing pipeline</strong></td><td>State sampling, 8-sector hooks, linear/RBF ridge, predictors</td><td><span class="badge b-best">Built &amp; tested</span></td></tr>
+              <tr><td><strong>4-storm GPU trial</strong></td><td>Verify 40 GB A100 memory headroom &amp; ~5 s/state speed</td><td><span class="badge b-best">Passed</span></td></tr>
+              <tr><td><strong>Pilot (~900 states)</strong></td><td>Signal existence check &amp; throughput (~1.5 GPU-h)</td><td><span class="badge b-best">Done, and recorded again with a wider view: see the plan's results</span></td></tr>
+              <tr><td><strong>Stage 3: swap between storms</strong></td><td>60 tropical pairs, what each group of blocks adds exchanged both ways (~1.3 GPU-h)</td><td><span class="badge b-best">Done: see the plan's Stage 3</span></td></tr>
+              <tr><td><strong>Blocks 0 and 5 taken apart, Stage 4</strong></td><td>Which of the two global blocks carries the deepening, and whether it rides on the storm or its surroundings</td><td><span class="badge b-best">Done: block 5, in fine structure at the storm; see the plan's Stage 3</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="glossary">
+      <span class="sec-kicker">Reference</span>
+      <h2>Key terms</h2>
+      <dl>
+        <div><dt>Residual stream (641 ch)</dt><dd>The latent representation on a ~0.5° Gaussian grid passed from encoder through blocks 0–9 to the decoder. Each block adds an update to it.</dd></div>
+        <div><dt>SFNO vs. Local blocks</dt><dd>Blocks 0 and 5 use Spherical Fourier Neural Operators (global receptive field); the other 8 blocks use local spatial convolutions.</dd></div>
+        <div><dt>Depth below surroundings</dt><dd>Mean MSLP in the 500–1,000 km ring minus central MSLP (hPa). Removes the ~1–2 hPa tropical semidiurnal tide.</dd></div>
+        <div><dt>R² skill (out-of-sample)</dt><dd>Fraction of target variance explained on held-out storms relative to the training mean (0 = baseline mean, 1 = perfect).</dd></div>
+        <div><dt>Forward pattern (Σw)</dt><dd>Covariance-projected encoding direction showing how activations actually co-vary with a probe readout, avoiding discriminative suppressor artifacts.</dd></div>
+        <div><dt>Activation patching</dt><dd>Replacing a block's or unit's activations around one storm with those from a paired storm to measure exact causal transfer.</dd></div>
+      </dl>
+    </section>
+
+    <footer>
+      <span>Companion documents: <a href="storm-signals.md">storm-signals.md</a> · <a href="storm-deepening-progress.md">storm-deepening-progress.md</a></span>
+      <span>Previous study: <a href="sun-report.html">Sun Intervention Report</a></span>
+    </footer>
+  </main>
+</div>
+
+<script>
+(() => {
+  const rootEl = document.documentElement;
+  const themeBtn = document.getElementById("theme-toggle");
+  const isDark = () => rootEl.dataset.theme === "dark" || (!rootEl.dataset.theme && matchMedia("(prefers-color-scheme: dark)").matches);
+  const syncThemeBtn = () => { themeBtn.textContent = isDark() ? "Light mode" : "Dark mode"; };
+  themeBtn.addEventListener("click", () => { rootEl.dataset.theme = isDark() ? "light" : "dark"; syncThemeBtn(); });
+  syncThemeBtn();
+
+  // Scroll-spy
+  const tocLinks = [...document.querySelectorAll(".toc a")];
+  const sections = tocLinks.map((a) => document.querySelector(a.getAttribute("href"))).filter(Boolean);
+  const spy = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) tocLinks.forEach((a) => a.classList.toggle("active", a.getAttribute("href") === "#" + e.target.id));
+  }, { rootMargin: "-15% 0px -70% 0px" });
+  sections.forEach((s) => spy.observe(s));
+
+  const NS = "http://www.w3.org/2000/svg";
+  function svg(tag, attrs = {}, parent, text) {
+    const n = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) n.setAttribute(k, v);
+    if (text !== undefined) n.textContent = text;
+    if (parent) parent.appendChild(n);
+    return n;
+  }
+
+  // ---------- Interactive Architecture Diagram ----------
+  const ARCH_CAPTIONS = {
+    record: "<strong>Stage 1–2 (Record):</strong> Forward hooks capture the 641-channel residual stream after every block (0–9), pooling on-GPU into 3 rings × 8 sectors around the storm center.",
+    patch: "<strong>Stage 3 (Patch / Steer):</strong> At the peak-skill block (e.g., Block 5), we either patch in a paired storm's local activations or add a forward-pattern perturbation (Σw) and let blocks 6–9 finish the step.",
+    units: "<strong>Stage 4 (Unit Attribution):</strong> Because each block's write-back is a linear projection of its 1,354 MLP hidden units, we decompose the signal's write share per unit and activation-patch the top-k units.",
+  };
+  function renderArch(mode) {
+    const host = document.getElementById("arch-svg");
+    host.replaceChildren();
+    const s = svg("svg", { viewBox: "0 0 900 245", role: "img", "aria-label": "FCN3 residual stream architecture" }, host);
+    // Input & encoder
+    svg("rect", { class: "box", x: 6, y: 58, width: 132, height: 60, rx: 7 }, s);
+    svg("text", { class: "lbl-strong", x: 72, y: 84, "text-anchor": "middle" }, s, "ERA5 x(t)");
+    svg("text", { class: "lbl-mono", x: 72, y: 103, "text-anchor": "middle" }, s, "72 ch · 0.25°");
+    svg("path", { class: "arrow", d: "M138 88 H158 M152 84 L158 88 L152 92" }, s);
+    svg("rect", { class: "box", x: 160, y: 58, width: 64, height: 60, rx: 7 }, s);
+    svg("text", { class: "lbl", x: 192, y: 92, "text-anchor": "middle" }, s, "Enc");
+    svg("path", { class: "arrow", d: "M224 88 H242 M236 84 L242 88 L236 92" }, s);
+
+    // Residual stream
+    svg("rect", { class: "stream", x: 244, y: 74, width: 422, height: 28, rx: 6 }, s);
+    svg("text", { class: "lbl-strong", x: 455, y: 92, "text-anchor": "middle" }, s, "641-channel residual stream (~0.5° Gaussian grid)");
+
+    // 10 blocks
+    for (let i = 0; i < 10; i++) {
+      const bx = 250 + i * 41.6;
+      const isG = i === 0 || i === 5;
+      svg("rect", { class: isG ? "blk-global" : "blk", x: bx, y: 148, width: 30, height: 30, rx: 5 }, s);
+      svg("text", { class: isG ? "blk-txt-inv" : "blk-txt", x: bx + 15, y: 167, "text-anchor": "middle" }, s, String(i));
+      svg("path", { class: "arrow", d: `M${bx + 9} 102 V146 M${bx + 21} 148 V104` }, s);
+      if (mode === "record") {
+        svg("circle", { class: "dot f1", cx: bx + 30, cy: 88, r: 5 }, s);
+      }
+    }
+
+    // Mode highlights
+    if (mode === "record") {
+      svg("text", { class: "lbl-mono", x: 455, y: 62, "text-anchor": "middle", style: "fill:var(--c1);font-weight:600" }, s, "● forward hooks pool all 10 post-block states round the storm");
+    } else if (mode === "patch") {
+      const px = 250 + 5 * 41.6 + 30;
+      svg("path", { class: "hi-patch", d: `M${px} 24 V66 M${px - 7} 56 L${px} 67 L${px + 7} 56` }, s);
+      svg("text", { class: "lbl-mono", x: px, y: 16, "text-anchor": "middle", style: "fill:var(--c2);font-weight:600" }, s, "patch paired storm OR add α·Σw");
+    } else if (mode === "units") {
+      const ux = 250 + 5 * 41.6 - 5;
+      svg("rect", { class: "hi-unit", x: ux, y: 143, width: 40, height: 40, rx: 8 }, s);
+      svg("text", { class: "lbl-mono", x: ux + 20, y: 199, "text-anchor": "middle", style: "fill:var(--c3);font-weight:600" }, s, "rank 1,354 MLP units by write share → patch top-k");
+    }
+
+    // Decoder & output
+    svg("path", { class: "arrow", d: "M666 88 H684 M678 84 L684 88 L678 92" }, s);
+    svg("rect", { class: "box", x: 686, y: 58, width: 64, height: 60, rx: 7 }, s);
+    svg("text", { class: "lbl", x: 718, y: 92, "text-anchor": "middle" }, s, "Dec");
+    svg("path", { class: "arrow", d: "M750 88 H768 M762 84 L768 88 L762 92" }, s);
+    svg("rect", { class: "box", x: 770, y: 58, width: 124, height: 60, rx: 7 }, s);
+    svg("text", { class: "lbl-strong", x: 832, y: 84, "text-anchor": "middle" }, s, "Forecast x(t+6h)");
+    svg("text", { class: "lbl-mono", x: 832, y: 103, "text-anchor": "middle" }, s, "72 ch · 0.25°");
+
+    // Aux line
+    svg("rect", { class: "box", x: 6, y: 146, width: 185, height: 50, rx: 7 }, s);
+    svg("text", { class: "lbl-strong", x: 98, y: 168, "text-anchor": "middle" }, s, "Auxiliary (12 → 36 ch)");
+    svg("text", { class: "lbl-mono", x: 98, y: 185, "text-anchor": "middle" }, s, "land/sea, orog, cos z, noise");
+    svg("path", { class: "arrow", d: "M191 171 H235 V215 H639 V178" }, s);
+
+    // Legend row
+    svg("rect", { class: "blk-global", x: 244, y: 225, width: 12, height: 12, rx: 3 }, s);
+    svg("text", { class: "lbl-mono", x: 262, y: 235 }, s, "Blocks 0, 5: Global SFNO");
+    svg("rect", { class: "blk", x: 460, y: 225, width: 12, height: 12, rx: 3 }, s);
+    svg("text", { class: "lbl-mono", x: 478, y: 235 }, s, "Blocks 1–4, 6–9: Local Conv");
+
+    document.getElementById("arch-caption").innerHTML = ARCH_CAPTIONS[mode];
+  }
+  document.getElementById("arch-mode").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    [...document.getElementById("arch-mode").children].forEach((x) => x.classList.toggle("active", x === b));
+    renderArch(b.dataset.mode);
+  });
+  renderArch("record");
+
+  // ---------- Interactive 8-Sector / 3-Ring Diagram ----------
+  function wedge(cx, cy, r0, r1, a0Deg, a1Deg) {
+    const rad = (d) => (d - 90) * Math.PI / 180;
+    const p = (r, a) => [cx + r * Math.cos(rad(a)), cy + r * Math.sin(rad(a))];
+    const [x0, y0] = p(r1, a0Deg), [x1, y1] = p(r1, a1Deg);
+    const [x2, y2] = p(r0, a1Deg), [x3, y3] = p(r0, a0Deg);
+    if (r0 === 0) return `M${x0.toFixed(1)},${y0.toFixed(1)} A${r1},${r1} 0 0 1 ${x1.toFixed(1)},${y1.toFixed(1)} L${cx},${cy} Z`;
+    return `M${x0.toFixed(1)},${y0.toFixed(1)} A${r1},${r1} 0 0 1 ${x1.toFixed(1)},${y1.toFixed(1)} L${x2.toFixed(1)},${y2.toFixed(1)} A${r0},${r0} 0 0 0 ${x3.toFixed(1)},${y3.toFixed(1)} Z`;
+  }
+  function renderRings(rotSteps) {
+    const host = document.getElementById("ring-svg");
+    host.replaceChildren();
+    const s = svg("svg", { viewBox: "0 0 320 320", role: "img", "aria-label": "Storm-centered 3 rings by 8 sectors" }, host);
+    const cx = 160, cy = 160, radii = [[0, 34, "0–200 km"], [34, 78, "200–500 km"], [78, 134, "500–1,000 km"]];
+    const qFills = [
+      "color-mix(in srgb, var(--c1) 24%, var(--neutral))",
+      "color-mix(in srgb, var(--c2) 22%, var(--neutral))",
+      "color-mix(in srgb, var(--c3) 22%, var(--neutral))",
+      "color-mix(in srgb, var(--c4) 22%, var(--neutral))",
+    ];
+    const qNames = rotSteps === 0 ? ["N", "E", "S", "W"] : rotSteps === 1 ? ["Ahead", "Right", "Behind", "Left"] : ["Downshear", "Right-shear", "Upshear", "Left-shear"];
+    radii.forEach(([r0, r1, rLbl]) => {
+      for (let sec = 0; sec < 8; sec++) {
+        const a0 = sec * 45, a1 = (sec + 1) * 45;
+        const shifted = (sec + 1 - rotSteps + 8) % 8;
+        const q = Math.floor(shifted / 2);
+        const path = svg("path", { class: "ring-path", d: wedge(cx, cy, r0, r1, a0, a1), style: `fill:${qFills[q]}` }, s);
+        svg("title", {}, path, `${rLbl} · sector ${sec + 1} (${qNames[q]} quarter)`);
+      }
+    });
+    // Reference arrow if rotated
+    if (rotSteps > 0) {
+      const ang = (rotSteps * 45 - 90) * Math.PI / 180;
+      const ex = cx + 145 * Math.cos(ang), ey = cy + 145 * Math.sin(ang);
+      svg("line", { x1: cx, y1: cy, x2: ex, y2: ey, stroke: "var(--ink)", "stroke-width": 2, "stroke-dasharray": "4 3" }, s);
+    }
+    svg("circle", { cx, cy, r: 5, fill: "var(--ink)" }, s);
+    svg("text", { class: "lbl-strong", x: cx, y: 16, "text-anchor": "middle" }, s, "N");
+    svg("text", { class: "lbl-strong", x: cx, y: 312, "text-anchor": "middle" }, s, "S");
+    svg("text", { class: "lbl-strong", x: 306, y: cy + 4, "text-anchor": "middle" }, s, "E");
+    svg("text", { class: "lbl-strong", x: 14, y: cy + 4, "text-anchor": "middle" }, s, "W");
+    svg("text", { class: "lbl-mono", x: cx + 26, y: cy - 26 }, s, "200");
+    svg("text", { class: "lbl-mono", x: cx + 56, y: cy - 56 }, s, "500");
+    svg("text", { class: "lbl-mono", x: cx + 96, y: cy - 96 }, s, "1000 km");
+  }
+  document.getElementById("ring-mode").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    [...document.getElementById("ring-mode").children].forEach((x) => x.classList.toggle("active", x === b));
+    renderRings(Number(b.dataset.rot));
+  });
+  renderRings(0);
+
+  // ---------- Stage 2 Scenarios ----------
+  const SCENARIOS = [
+    { title: "1. No signal", base: 0.04, vals: [0.02, 0.03, 0.01, 0.04, 0.03, 0.02, 0.04, 0.02, 0.03, 0.02], desc: "All blocks stay near the 20-shuffle null ceiling. Stop here." },
+    { title: "2. Known predictors only", base: 0.45, vals: [0.44, 0.45, 0.43, 0.46, 0.44, 0.45, 0.46, 0.44, 0.45, 0.44], desc: "Blocks match but never beat external baselines. Model carries known info without adding skill." },
+    { title: "3. Novel internal signal", base: 0.45, vals: [0.45, 0.47, 0.52, 0.58, 0.63, 0.69, 0.70, 0.68, 0.66, 0.65], desc: "R² climbs across blocks and clears external baselines. Proceed to Stage 3 at peak block." },
+  ];
+  const s2Host = document.getElementById("stage2-scenarios");
+  SCENARIOS.forEach((sc) => {
+    const wrap = document.createElement("div");
+    wrap.style.cssText = "display:flex;flex-direction:column;gap:0.45rem";
+    wrap.innerHTML = `<h3>${sc.title}</h3><div class="plot"></div><p class="prose" style="font-size:0.82rem">${sc.desc}</p>`;
+    s2Host.appendChild(wrap);
+    const s = svg("svg", { viewBox: "0 0 280 185" }, wrap.querySelector(".plot"));
+    const x = (i) => 34 + (i / 9) * 234, y = (v) => 154 - v * 138;
+    [0, 0.25, 0.5, 0.75, 1].forEach((t) => {
+      svg("line", { class: "grid-line", x1: 34, x2: 268, y1: y(t), y2: y(t) }, s);
+      svg("text", { class: "tick", x: 28, y: y(t) + 3, "text-anchor": "end" }, s, t.toFixed(2).replace(/\.00$/, ""));
+    });
+    for (let i = 0; i < 10; i++) svg("text", { class: "tick", x: x(i), y: 171, "text-anchor": "middle" }, s, String(i));
+    svg("path", { class: "null-line", d: `M34,${y(0.03)} H268` }, s);
+    svg("path", { class: "baseline", d: `M34,${y(sc.base)} H268` }, s);
+    svg("polyline", { class: "line s1", points: sc.vals.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ") }, s);
+    sc.vals.forEach((v, i) => svg("circle", { class: "dot f1", cx: x(i), cy: y(v), r: 3.6 }, s));
+  });
+
+  // ---------- Stage 3 Steering Illustration ----------
+  (() => {
+    const host = document.getElementById("stage3-chart");
+    const s = svg("svg", { viewBox: "0 0 460 230" }, host);
+    const x = (v) => 48 + ((v + 2) / 4) * 300, y = (v) => 108 - (v / 6) * 88;
+    [-6, -3, 0, 3, 6].forEach((t) => {
+      svg("line", { class: t === 0 ? "axis-line" : "grid-line", x1: 48, x2: 348, y1: y(t), y2: y(t) }, s);
+      svg("text", { class: "tick", x: 40, y: y(t) + 3, "text-anchor": "end" }, s, (t > 0 ? "+" : "") + t);
+    });
+    [-2, -1, 0, 1, 2].forEach((t) => svg("text", { class: "tick", x: x(t), y: 210, "text-anchor": "middle" }, s, (t > 0 ? "+" : "") + t + "σ"));
+    svg("text", { class: "lbl-mono", x: 198, y: 226, "text-anchor": "middle" }, s, "Steering magnitude (std devs)");
+    const xs = [-2, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 2];
+    const sig = [-5.1, -3.7, -2.5, -1.2, 0, 1.3, 2.5, 3.8, 5.0];
+    const rnd = [0.2, -0.2, 0.1, 0.15, 0, -0.1, 0.2, -0.25, 0.15];
+    const far = [-0.1, 0.1, 0, -0.1, 0, 0.1, -0.05, 0.1, 0];
+    const draw = (arr, cls, dotCls) => {
+      svg("polyline", { class: `line ${cls}`, points: xs.map((v, i) => `${x(v).toFixed(1)},${y(arr[i]).toFixed(1)}`).join(" ") }, s);
+      xs.forEach((v, i) => svg("circle", { class: `dot ${dotCls}`, cx: x(v), cy: y(arr[i]), r: 3.4 }, s));
+    };
+    draw(sig, "s1", "f1");
+    draw(rnd, "s2", "f2");
+    draw(far, "s3", "f3");
+    svg("text", { class: "lbl-strong", x: 356, y: y(5.0) + 4, style: "fill:var(--c1)" }, s, "Forward pattern Σw");
+    svg("text", { class: "lbl-mono", x: 356, y: y(0.8), style: "fill:var(--c2)" }, s, "Random dir");
+    svg("text", { class: "lbl-mono", x: 356, y: y(-1.1), style: "fill:var(--c3)" }, s, "2,000 km away");
+  })();
+
+  // ---------- Stage 4 Example Pattern Ring ----------
+  (() => {
+    const host = document.getElementById("stage4-ring");
+    const s = svg("svg", { viewBox: "0 0 280 280" }, host);
+    const cx = 140, cy = 140;
+    const weights = [
+      [0.15, 0.10, -0.05, 0.10],
+      [0.55, 0.20, -0.18, 0.38],
+      [0.85, 0.28, -0.35, 0.72],
+    ];
+    const radii = [[0, 26], [26, 64], [64, 114]];
+    radii.forEach(([r0, r1], ri) => {
+      for (let q = 0; q < 4; q++) {
+        const w = weights[ri][q];
+        const col = w >= 0 ? `color-mix(in srgb, var(--warm) ${Math.round(w * 90)}%, var(--neutral))` : `color-mix(in srgb, var(--cool) ${Math.round(-w * 90)}%, var(--neutral))`;
+        svg("path", { class: "ring-path", d: wedge(cx, cy, r0, r1, q * 90 - 45, q * 90 + 45), style: `fill:${col}` }, s);
+      }
+    });
+    svg("circle", { cx, cy, r: 4.5, fill: "var(--ink)" }, s);
+    svg("text", { class: "lbl-strong", x: cx, y: 16, "text-anchor": "middle" }, s, "N");
+    svg("text", { class: "lbl-strong", x: cx, y: 272, "text-anchor": "middle" }, s, "S");
+    svg("text", { class: "lbl-strong", x: 266, y: cy + 4, "text-anchor": "middle" }, s, "E");
+    svg("text", { class: "lbl-strong", x: 14, y: cy + 4, "text-anchor": "middle" }, s, "W");
+  })();
+})();
+</script>
+</body>
+</html>
