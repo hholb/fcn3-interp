@@ -1,7 +1,7 @@
 [project]
 name = "fcn3-interp"
 version = "0.1.0"
-description = "Add your description here"
+description = "Experiments on what NVIDIA's FourCastNet3 weather model has learned"
 readme = "README.md"
 authors = [
     { name = "hholb", email = "hholbrook@uchicago.edu" }

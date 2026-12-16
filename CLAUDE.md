@@ -1,3 +1,13 @@
+# FourCastNet3 interpretability
+
+Read CONTRIBUTING.md for the compute each kind of work needs and the rules for results.
+
+- Use `uv` for everything (`uv run pytest`, `uv run modal run modal_app.py::...`, `uv add`); never call pip or the system Python.
+- Keep the real model and cloud code at the edges (`model.py`, `modal_app.py`, `cluster_app.py`). Analysis in `src/fcn3_interp/` is plain functions on arrays, tested on toy models with known answers (`tests/toy_*.py`).
+- FCN3 runs in bfloat16 under autocast: cast anything read from a hook to float32 with autocast disabled before `.numpy()`.
+- Do not compare forecasts made on different GPU types (H100 on Modal, A100 on Sophia); keep both sides of a paired comparison on one.
+- Storm years 2022–2024 are the final test set: do not load them.
+
 <!-- moment:autostart:start -->
 ## Moment context
 

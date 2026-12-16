@@ -2,6 +2,8 @@
 
 Experiments on what NVIDIA's FourCastNet3 weather model has learned.
 
+To take part, read [CONTRIBUTING.md](CONTRIBUTING.md). The code is under the [MIT license](LICENSE).
+
 ## Sun intervention
 
 Does the model use the Sun as a heat source, as a clock, or not at all? We tell
