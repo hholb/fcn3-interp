@@ -271,6 +271,8 @@ at many times, then asks how well each outcome can be read from each block.
 | `fcn3_interp/predictors.py` | The measures forecasters already use, worked out from the starting weather |
 | `fcn3_interp/readout.py` | Fits a reading of an outcome, as a weighted sum or one that may bend, and scores it on other storms |
 | `fcn3_interp/signal_report.py` | Skill by block, against the known measures, the starting weather and the model's own forecast: its storm and its weather |
+| `fcn3_interp/steering.py` | Estimates of the wind that carries a storm along, by distance from the storm and by layer |
+| `fcn3_interp/steering_report.py` | Scores those estimates against real storms' motion, beside the usual estimate, past motion and the model's own storm |
 | `fcn3_interp/swaps.py` | Chooses pairs of storms to swap between, the sets of swaps to make, and where on the model's grid |
 | `fcn3_interp/swapping.py` | Takes a step while chosen blocks add what they added for another storm |
 | `fcn3_interp/swap_report.py` | How far each storm followed the storm its blocks' additions came from |
@@ -314,6 +316,12 @@ Copy the gathered file into `results/storm_signals/` and score it:
 uv run python -m fcn3_interp.signal_report results/storm_signals/tropical.npz cases/tropical-states.json
 ```
 
+To see whether the wind near a storm tells its motion better than the wind forecasters usually take, score the same file (about a minute):
+
+```bash
+uv run python -m fcn3_interp.steering_report results/storm_signals/tropical.npz cases/tropical-states.json
+```
+
 To test whether a block does the work of deepening a storm, swap what blocks add between paired storms.
 Choose the pairs from a population's gathered recordings, swap on Sophia, bring the results back and score them:
 
@@ -355,6 +363,21 @@ uv run python -m fcn3_interp.swaps --again cases/tropical-swaps.json
 
 ```bash
 GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py sophia_swap -- --pairs cases/tropical-swaps-paired-again.json --swaps block-5-fine-part
+```
+
+A fourth set, `motion-narrowed`, asks where a storm's motion is set: by which of blocks 1 to 4, at the storm or round it, and how much of what block 9 writes is the donor's own.
+It runs on the first pairs:
+
+```bash
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py sophia_swap -- --pairs cases/tropical-swaps.json --swaps motion-narrowed
+```
+
+A fifth set, `weather-round-the-storm`, swaps the starting weather itself between partners and not what the blocks add.
+It asks which weather a storm's motion is worked out from: what is at the storm, what is round it, and round it one kind of weather at a time (winds low, middle and high; pressure and heights; temperature; moisture).
+It runs on the first pairs, and its results are fetched and scored like the others':
+
+```bash
+GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=<project> hog run cluster_app.py sophia_swap -- --pairs cases/tropical-swaps.json --swaps weather-round-the-storm
 ```
 
 Give the report both of the first two sets' results together.

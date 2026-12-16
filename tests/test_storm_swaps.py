@@ -31,6 +31,7 @@ from fcn3_interp.swaps import (
     FINE,
     FULL_KM,
     GLOBE_BLOCKS_APART,
+    MOTION_NARROWED,
     NEAR,
     NEAR_EDGE_KM,
     NEAR_KM,
@@ -331,6 +332,7 @@ def _rows(
     seed: int = 0,
     swaps: tuple[Swap, ...] = SWAPS,
     moved_anyway: float = 0.0,
+    outcomes: tuple[str, ...] = _OUTCOMES,
 ) -> pd.DataFrame:
     """Steps from pairs swapped both ways, where every swap carries the same share of each outcome across.
 
@@ -342,7 +344,7 @@ def _rows(
     rows = []
     for number in range(pairs):
         names = (f"s{number}a", f"s{number}b")
-        did = {name: dict(zip(_OUTCOMES, rng.normal(size=len(_OUTCOMES)))) for name in names}
+        did = {name: dict(zip(outcomes, rng.normal(size=len(outcomes)))) for name in names}
         depth = {name: float(rng.uniform(5.0, 40.0)) for name in names}
         pair = "--".join(names)
         rows += [
@@ -356,7 +358,7 @@ def _rows(
                     outcome: did[recipient][outcome]
                     + toward_donor * (did[donor][outcome] - did[recipient][outcome])
                     + 0.05 * rng.normal()
-                    for outcome in _OUTCOMES
+                    for outcome in outcomes
                 }
                 after["model_deepening_hpa"] += depth_carried * (depth[donor] - depth[recipient])
                 rows.append(
@@ -424,8 +426,8 @@ def test_every_group_before_the_last_has_a_swap_from_away_from_the_donors_storm(
         assert control.blocks == made[label].blocks
         assert control.taken_from != control.km_east
     held = {label for label, swap in made.items() if swap.rest_held}
-    in_part_before_block_5_alone = {swap.label for swap in SWAP_SETS[GLOBE_BLOCKS_APART] if swap.part != WHOLE}
-    assert not (held | in_part_before_block_5_alone) & set(CONTROLS)
+    broad_parts = {swap.label for swap in SWAP_SETS[GLOBE_BLOCKS_APART] if swap.part == BROAD}
+    assert not (held | broad_parts) & set(CONTROLS)
 
 
 def test_what_a_storm_does_on_losing_its_own_is_not_counted_as_following_its_donor():
@@ -551,3 +553,46 @@ def test_a_state_in_two_pairs_is_scored_in_each():
     table = followed(pd.concat([first, again], ignore_index=True), "model_deepening_hpa")
 
     assert len(table[table.swap == SWAPS[0].label]) == 2 * 2 * 20
+
+
+def test_every_swap_that_narrows_motion_down_is_made_again_from_away_from_the_donors_storm():
+    made = {swap.label: swap for swap in SWAP_SETS[MOTION_NARROWED]}
+    true_swaps = [swap for swap in made.values() if swap.taken_from == swap.km_east]
+
+    assert len(made) == 2 * len(true_swaps)
+    for swap in true_swaps:
+        control = made[CONTROLS[swap.label]]
+        assert (control.blocks, control.part, control.where) == (swap.blocks, swap.part, swap.where)
+        assert control.taken_from == ELSEWHERE_KM
+        assert not swap.rest_held and not control.rest_held
+
+
+def test_motion_is_narrowed_a_block_at_a_time_up_to_the_group_already_swapped():
+    whole = [swap.blocks for swap in SWAP_SETS[MOTION_NARROWED] if swap.part == WHOLE and 9 not in swap.blocks]
+
+    assert sorted(set(whole), key=len) == [frozenset(range(1, last + 1)) for last in (1, 2, 3, 4)]
+    assert {swap.label for swap in SWAPS} >= {"blocks 1 to 4, rest free", "block 9, rest free"} & {
+        swap.label for swap in SWAP_SETS[MOTION_NARROWED]
+    } != set()
+
+
+_FINER_MOTION = ("model_east_finer_km", "model_north_finer_km")
+
+
+def test_the_report_scores_motion_placed_between_grid_points_only_where_it_was_measured():
+    heading = "with the centre placed between grid points"
+
+    assert not any(heading in line for line in report_lines(_rows()))
+    assert sum(heading in line for line in report_lines(_rows(outcomes=_OUTCOMES + _FINER_MOTION))) == len(_FINER_MOTION)
+
+
+def test_a_step_in_two_sets_keeps_what_only_the_later_set_measured(tmp_path):
+    earlier, later = _rows(pairs=2), _rows(pairs=2, outcomes=_OUTCOMES + _FINER_MOTION)
+    for name, rows in (("earlier", earlier), ("later", later)):
+        (tmp_path / name).write_text(rows.to_json(orient="records"))
+
+    steps = steps_in([tmp_path / "earlier", tmp_path / "later"])
+
+    assert len(steps) == len(earlier)
+    assert steps[list(_FINER_MOTION)].notna().all().all()
+    assert steps[list(_OUTCOMES)].to_numpy() == pytest.approx(earlier[list(_OUTCOMES)].to_numpy())

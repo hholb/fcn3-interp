@@ -43,7 +43,7 @@ from fcn3_interp.storm_states import (
     storm_states,
     where_later,
 )
-from fcn3_interp.storms import Fix, depth, km_between
+from fcn3_interp.storms import Fix, between_grid_points, depth, km_between, nearest_low
 from toy_storm import _state
 
 KM_PER_DEGREE = 111.195
@@ -458,3 +458,36 @@ def test_every_source_sampled_round_the_storm_is_read_in_the_same_places():
     extra = {WEATHER: 0, FORECAST_WEATHER: len(MODELS_OWN)}
     per_place = {label: (sources[label].shape[1] - sources[KNOWN].shape[1] + 15 - extra[label]) for label in extra}
     assert per_place[WEATHER] == per_place[FORECAST_WEATHER] == len(VARIABLES) * len(READ_NAMES)
+
+
+def _low_centred_at(lat: float, lon: float):
+    lats, lons = np.arange(30.0, 4.75, -0.25), np.arange(350.0, 375.0, 0.25) % 360.0
+    km = km_between(lat, lon, lats[:, None], lons[None, :])
+    return 1010.0 - 30.0 * np.exp(-0.5 * (km / 80.0) ** 2), lats, lons
+
+
+@pytest.mark.parametrize("lat, lon", [(15.0, 2.0), (15.1, 2.0), (15.0, 359.9), (14.93, 0.06), (15.12, 1.88)])
+def test_a_lows_centre_is_placed_between_the_grid_points_it_lies_between(lat, lon):
+    pressure, lats, lons = _low_centred_at(lat, lon)
+    on_the_grid = nearest_low(pressure, lats, lons, Fix(15.0, lon, np.nan), 500.0)
+
+    placed = between_grid_points(pressure, lats, lons, on_the_grid)
+
+    assert float(km_between(lat, lon, *placed)) < 2.0
+
+
+def test_a_centre_on_flat_pressure_stays_on_its_grid_point():
+    lats, lons = np.arange(20.0, 10.0, -0.25), np.arange(0.0, 10.0, 0.25)
+    flat = np.full((lats.size, lons.size), 1010.0)
+
+    assert between_grid_points(flat, lats, lons, Fix(15.0, 5.0, 1010.0)) == (15.0, 5.0)
+
+
+def test_a_storm_that_moves_less_than_a_grid_step_is_still_seen_to_move():
+    state = StormState("toy-2024090100", "tropical", np.datetime64("2024-09-01T00"), 15.0, 10.0)
+
+    did = model_storm(_recording(_surface(15.0, 10.0, 10.0), _surface(15.1, 9.9, 10.0)), state)
+
+    assert (did["model_east_km"], did["model_north_km"]) == (0.0, 0.0)
+    assert did["model_east_finer_km"] == pytest.approx(-0.1 * KM_PER_DEGREE * np.cos(np.radians(15.0)), abs=2.0)
+    assert did["model_north_finer_km"] == pytest.approx(0.1 * KM_PER_DEGREE, abs=2.0)

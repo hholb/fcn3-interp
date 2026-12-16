@@ -3,17 +3,21 @@
 Each block hands on what it received, without the channels every block is
 shown afresh, plus what it adds. The hooks here keep what each block adds
 round a storm, and on a later step put other additions in their place.
+
+A step can also be taken from starting weather that is partly another
+storm's, worked out as a plain array and handed back to the model's device.
 """
 
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 
+import numpy as np
 import xarray as xr
 
 from fcn3_interp.inside import gaussian_grid
 from fcn3_interp.recording import one_step_from, pressure_round_the_storm
-from fcn3_interp.rollout import Forecaster, forecast
+from fcn3_interp.rollout import STATE_DIMS, Forecaster, forecast, in_memory
 from fcn3_interp.storm_states import StormState
 from fcn3_interp.swaps import BLOCKS, Smoothing, Swap, Window, part_taken, reach, what_is_added, windows_for
 
@@ -155,3 +159,29 @@ def swapped_step(
     with blocks_adding(network, swap, recipient, donor):
         stepped = next(forecast(model, initial_state, one_step_from(recipient.state)))
     return pressure_round_the_storm(stepped, recipient.state)
+
+
+def on_host(weather: xr.DataArray) -> np.ndarray:
+    """One time's starting weather as a plain (field, row, column) array."""
+    return in_memory(weather).isel(lead_time=0).values
+
+
+def _beside(there, values: np.ndarray):
+    """A plain array as the kind of array ``there`` is, on its device."""
+    if isinstance(there, np.ndarray):
+        return values
+    import cupy
+
+    return cupy.asarray(values)
+
+
+def as_the_model_takes_it(fields: np.ndarray, like: xr.DataArray) -> xr.DataArray:
+    """(field, row, column) weather as starting weather laid out like another's, on the same device."""
+    laid_out = like.transpose(*STATE_DIMS)
+    return laid_out.copy(data=_beside(laid_out.data, fields[None, None].astype(laid_out.dtype)))
+
+
+def step_from(model: Forecaster, weather: xr.DataArray, state: StormState) -> tuple[xr.DataArray, xr.DataArray]:
+    """Sea level pressure round a storm before and after one step from this weather."""
+    stepped = next(forecast(model, weather, one_step_from(state)))
+    return pressure_round_the_storm(weather, state), pressure_round_the_storm(stepped, state)

@@ -622,6 +622,648 @@ samples.
 The report now copes with a storm that is in more than one pair, and widens
 its first column for the longer names.
 
+**Step 1 tried on two pairs, 7 December 2026.** The first two pairs of the
+second set (Karina 2014 with Mitag 2019, Marie 2014 with Soulik 2013), 28
+steps, about 7 minutes of one GPU. It is a check that the swaps run on the
+model, not a result: four recipients say nothing about shares.
+
+- No storm was lost in any of the 28 steps.
+- Each storm's own step matches the first run exactly (largest difference
+  0.0), though these storms now have other partners.
+- Near the centre and away from it add up to about what the swap made
+  everywhere does. The model is not a straight line, so they need not add up
+  exactly.
+
+Change in the recipient's deepening, hPa (the donor deepened this much more
+than the recipient on its own: +5.0, +9.8, -5.0, -9.8):
+
+| The fine part of what block 5 adds | Karina | Marie | Mitag | Soulik |
+|---|---|---|---|---|
+| everywhere the swap reaches | +0.96 | -1.87 | -1.00 | -7.44 |
+| near the centre | +0.48 | -1.23 | -0.56 | -7.79 |
+| away from the centre | +0.17 | -0.29 | -0.22 | +0.25 |
+| everywhere, from 3,000 km east of the donor | +2.65 | -0.61 | -1.33 | -1.80 |
+| near the centre, from 3,000 km east | +2.64 | -0.18 | -0.45 | -2.51 |
+| away from the centre, from 3,000 km east | +0.04 | -0.31 | -0.44 | +0.45 |
+
+Nearly all of the change comes from within a few hundred kilometres of the
+centre, with the donor's additions and with additions from elsewhere alike.
+Additions from elsewhere move a storm by as much as the donor's own in two
+of the four, which is what the control is there to take out. The full run
+(both sets of pairs, about 1,600 steps, 1.1 GPU-hours) waits for a go-ahead.
+
+Sophia's login nodes were restarted that day, which stopped the endpoint the
+jobs go through. It runs in a tmux session named `endpoint` on
+`sophia-login-01` and has to be started again after a restart:
+`~/my_endpoint/.venv/bin/globus-compute-endpoint start default`.
+
+**Step 1 run in full, 7 December 2026.** Both sets of pairs: the 60 first
+pairs (840 steps) and the same storms paired again at random (55 pairs, 770
+steps). About 1.3 hours of one GPU.
+
+Checks:
+
+- No storm was lost in any of the 1,610 steps.
+- Every storm's own step matches the first run exactly, in both sets.
+- The two pairs of the trial came out the same in the full run (largest
+  difference 0.0).
+- Near the centre and away from it add up to the swap made everywhere:
+  r = 0.99 between the two, typical difference 0.4 hPa of 4.3.
+
+Deepening over the next 6 hours, with the 95% range in brackets:
+
+| The fine part of what block 5 adds | first pairs | paired again |
+|---|---|---|
+| **Share of the way to the donor** | | |
+| everywhere the swap reaches | 0.25 (0.17 to 0.33) | 0.37 (0.25 to 0.50) |
+| near the centre | 0.25 (0.17 to 0.33) | 0.37 (0.26 to 0.49) |
+| away from the centre | 0.00 (-0.01 to 0.02) | -0.01 (-0.03 to 0.01) |
+| **The same with additions from 3,000 km east of the donor** | | |
+| everywhere the swap reaches | 0.15 (0.09 to 0.21) | 0.18 (0.08 to 0.27) |
+| near the centre | 0.17 (0.11 to 0.22) | 0.19 (0.09 to 0.27) |
+| away from the centre | -0.01 (-0.02 to 0.01) | -0.01 (-0.02 to 0.01) |
+| **Share of what set the donor apart, donor's storm only** | | |
+| everywhere the swap reaches | 0.19 (0.10 to 0.29) | 0.31 (0.17 to 0.45) |
+| near the centre | 0.16 (0.07 to 0.26) | 0.30 (0.17 to 0.44) |
+| away from the centre | 0.01 (-0.01 to 0.03) | 0.00 (-0.01 to 0.02) |
+
+What it shows:
+
+- **It is all near the centre.** The swap made only away from the centre
+  moves a storm's deepening by 0.6 hPa and not toward the donor; the swap
+  made only near the centre does all that the swap made everywhere does.
+  What block 5 adds that bears on deepening lies within a few hundred
+  kilometres of the storm's centre. Block 5 sees the whole globe, but for
+  deepening its work is at the storm.
+- **Part of it is the donor's own, and the part is small.** With the control
+  taken out, a recipient takes on between a fifth and a third of what set
+  its donor's deepening apart. Neither range reaches 0.
+- **It carries the deepening and not the depth**, as in the second set of
+  swaps: the share of the donor's extra depth is 0.01 (-0.02 to 0.04) and
+  0.04 (0.00 to 0.07).
+- **Nothing else rides on it.** Of what set the donor apart, the fine part
+  of block 5 carries none of the pressure round the storm (0.00 in both
+  sets), and no motion that can be told from none (eastward 0.03 and 0.02,
+  northward 0.05 and 0.06, every range reaching 0).
+- **What a donor's additions do depends on who receives them.** The share is
+  larger among the storms paired at random than among first partners, who
+  were picked to be most unlike: for the 110 donors in both sets, 0.30
+  against 0.15, a difference of 0.15 (0.00 to 0.30). The same donor's effect
+  on its two recipients agrees only loosely (r = 0.38). So the additions are
+  not an instruction to deepen by so much that any storm would follow. Why
+  the unlike partners take on less is not known.
+
+**The stop rule.** Step 1 stops the work on block 5 if the donor's own share
+is under about 0.2, or its range reaches 0, on either set of pairs. On the
+first pairs it is 0.19 everywhere and 0.16 near the centre; on the storms
+paired again, 0.31 and 0.30. No range reaches 0. The first pairs are on the
+line or under it, so by the rule as written the work on block 5 stops here.
+The rule was set for a reason that holds: step 2 would split this share
+among sets of units, and a share of 0.2 to 0.3 known to within 0.1 either
+way cannot be split into rungs that can be told apart on 60 pairs.
+
+How far to trust it:
+
+- The two sets share their storms, so they are not two samples.
+- One place stands in for "elsewhere" for each donor.
+- One 6-hour step.
+- "Near the centre" is one choice of distance (full within 200 km, none past
+  400 km); the result does not say where within it the work is done.
+
+Decided 7 December: the work on block 5 stops here, as the rule says, and
+motion is taken up in its place. The largest share any swap carried that
+was the donor's own is motion in blocks 1 to 4 (0.72 of eastward motion,
+0.53 of northward), and then deepening in blocks 6 to 8 (0.60, with 0.44 of
+the donor's depth).
+
+**Motion, as planned 7 December 2026 (not agreed, nothing built).**
+
+What the runs so far say about motion (the 60 first pairs, next 6 hours):
+
+- **Block 9 writes it.** The donor's additions from block 9 alone take the
+  recipient 0.89 of the way to the donor's eastward motion and 0.91 of its
+  northward motion. No control has been run for block 9.
+- **Blocks 1 to 4 and 6 to 8 set it without writing it.** With the other
+  blocks held to the recipient's own, their additions move the storm
+  nowhere (0.00 and 0.04 eastward). With the other blocks free, 0.64 and
+  0.57. So they change what the later blocks do, and it is the later blocks,
+  block 9 above all, that move the storm. With the control taken out,
+  blocks 1 to 4 carry 0.72 (0.60 to 0.87) of what set the donor's eastward
+  motion apart and 0.53 northward; blocks 6 to 8 carry 0.47 and 0.48. The
+  shares add to more than 1 because the groups are links in one chain.
+- **It is in the fine part** (0.62 eastward for blocks 1 to 4, against -0.05
+  for the broad part), not yet tested against a control.
+- **Blocks 0 and 5 carry none of it** (0.03 and 0.07).
+- **The pairing does not get in the way.** Partners' motion is nearly
+  unrelated (r = -0.04 eastward, -0.18 northward), so the first pairs serve
+  as they are. The storms paired again are kept as a check for the last
+  step only.
+
+Two things the plan has to deal with:
+
+- **Motion is measured too coarsely.** The centre is the grid point of
+  lowest pressure, so it moves in steps of about 28 km. A storm's median
+  motion in the step is 110 km, and northward motion takes only 14
+  different values among the 120 storms. That served for whole groups of
+  blocks. It will not serve for telling smaller shares apart.
+- **A list of units is not what we are after.** If blocks 1 to 4 hold the
+  motion as the Sun study's block 5 held the Sun, in some hundreds of units,
+  naming them teaches nothing that can be used outside the model. What
+  could be used is what those blocks read: which part of the weather round
+  a storm the model moves it by, at which heights and how far out. That is
+  the steering of a storm, which forecasters already estimate from the
+  winds round it, so the model's version can be set beside theirs.
+
+The steps:
+
+0. **Measure motion more finely.** Place the centre between grid points by
+   fitting a curve through the lowest point and its neighbours. Tested here
+   on made-up pressure fields with a known centre. The pressure fields of
+   earlier steps were not kept, so the finer figures come with step 1's run.
+1. **Narrow it, with controls** (the 60 first pairs, about 2,000 steps, 1.6
+   GPU-hours). All with the rest free, each beside the same swap taking the
+   donor's additions from 3,000 km east:
+   - block 1; blocks 1 and 2; blocks 1 to 3; blocks 1 to 4. By which block
+     is the motion set?
+   - the fine part of blocks 1 to 4: everywhere, near the centre, away from
+     it. Is it set at the storm or round it?
+   - block 9. How much of what it writes is the donor's own?
+2. **What in the weather sets it** (new code; about 2,000 steps, 1.6
+   GPU-hours). Swap the weather itself between partners before the model
+   sees it, and see whose motion the storm follows: the storm's core alone,
+   its surroundings alone (300 to 1,000 km), then the surroundings one kind
+   of field at a time (winds low, middle and high; pressure and height;
+   temperature; moisture). Each beside the same from 3,000 km east. The
+   windows and their fading edges are the ones the swaps already use.
+3. **Test it outside the model** (Crux, no GPU). Work out from ERA5 the
+   steering that step 2 says the model uses, for the storm-states already
+   gathered, and see whether it tells a real storm's motion over the next 6
+   and 24 hours better than the usual estimate (the wind averaged through
+   the depth of the atmosphere round the storm) and than the storm's motion
+   over the past 12 hours.
+4. **Units, only if step 1 finds a narrow place.** The ladder planned for
+   block 5, on one block and one region.
+
+When to stop:
+
+- After step 1, do not go on to units unless one block, or the blocks up to
+  one, carries at least half of what blocks 1 to 4 carry together.
+- After step 2, stop if neither the core nor the surroundings carries more
+  than about 0.2 of what set the donor's motion apart with the control
+  taken out. Swapped weather is out of balance with the storm it is put
+  round, and the model may answer that and not the weather.
+- Step 3 has an answer either way: the model's steering beats the usual
+  estimate on real storms, or it does not.
+
+What I expect, so it can be held against the result: the surroundings'
+winds in the middle of the atmosphere set most of the motion, much as the
+usual estimate has it, and step 3 finds little to choose between the two.
+That would say the model learned what was already known. The chance of
+something better than the usual estimate is small, and step 3 is where it
+would show.
+
+How far it can be trusted, before any of it is run: one 6-hour step; 60
+pairs chosen like with like, so the motions swapped are not far apart (133
+km eastward, 92 km northward, typically); one place standing in for
+"elsewhere"; and ERA5's storms, not real ones, in everything but step 3.
+
+**Steps 0 and 1 as built, 8 December 2026 (not yet run on the model).**
+
+Step 0. A storm's centre is now also placed between grid points
+(`between_grid_points` in `storms.py`): a curve through the lowest grid
+point and the points either side of it, north to south and east to west,
+and the centre is where each curve bottoms out. On made-up lows with a
+known centre it lands within 2 km. Every step now reports the storm's
+motion both ways: by the grid point of lowest pressure as before
+(`model_east_km`, `model_north_km`), and by the centre placed between grid
+points (`model_east_finer_km`, `model_north_finer_km`). Depth, deepening and
+the pressure round the storm are measured as before, so a storm's own step
+can still be checked against earlier runs. The report scores the finer
+motion wherever it was measured, and reports of earlier runs come out
+unchanged.
+
+Step 1. A fourth set of swaps, `motion-narrowed`: 16 swaps, 34 steps a
+pair, about 2,000 steps on the 60 first pairs. All with the rest free, and
+each made a second time with the donor's additions taken from 3,000 km east
+of the donor:
+
+- block 1; blocks 1 and 2; blocks 1 to 3; blocks 1 to 4;
+- the fine part of what blocks 1 to 4 add: everywhere the swap reaches,
+  near the centre, away from it;
+- block 9.
+
+Four of these were made in earlier sets (blocks 1 to 4 and its control,
+the fine part of blocks 1 to 4, block 9). They are made again here so that
+they are scored by the finer motion with the rest, and so that they can be
+checked against what they gave before.
+
+**Steps 0 and 1 tried on two pairs, 8 December 2026.** The first two of
+the first pairs (Bavi 2020 with Chan-hom 2020, Soudelor 2015 with Soulik
+2006), 68 steps, about 8 minutes of one GPU. A check that it runs, not a
+result.
+
+- No storm was lost in any of the 68 steps.
+- The 20 steps also made in earlier sets (each storm's own step, blocks 1
+  to 4 with its control, the fine part of blocks 1 to 4, block 9) match them
+  exactly, by every measure the earlier sets had.
+- Motion by the centre placed between grid points stays within a grid step
+  of motion by the grid point: 8 km apart typically eastward and 11 km
+  northward, 26 km at most.
+
+In these four storms the swaps do what the plan supposes. Motion builds up
+as blocks are added from block 1, the fine part near the centre does nearly
+all that the fine part does everywhere, and additions from elsewhere move a
+storm a good deal on their own. Block 9's additions from elsewhere move
+three of the four storms hardly at all eastward toward the donor, where the
+donor's own take all four most of the way. Four storms settle none of it. The full run
+(60 pairs, about 2,000 steps, 1.6 GPU-hours) waits for a go-ahead.
+
+**Step 1 run in full, 8 December 2026.** The 60 first pairs, 2,040 steps,
+83 minutes of one GPU (about 1.4 GPU-hours). Results in
+`results/storm_signals/tropical-swaps-motion-narrowed.json` and
+`-report.txt`.
+
+Checks:
+
+- The 600 steps also made in earlier sets match them exactly, by every
+  measure the earlier sets had.
+- The storm was lost in 8 of the 2,040 steps, in four pairs: three of block
+  9's own swaps (the same three as in the first run), one of block 9's
+  control, and four scattered among the others. No more than 3 of 120 are
+  missing from any row.
+- Motion by the centre placed between grid points stays within a grid step
+  of motion by the grid point (10 km apart typically eastward, 11 km
+  northward, 28 km at most).
+- Near the centre and away from it add up to everywhere: 0.55 + 0.10
+  against 0.65 eastward, 0.52 + 0.05 against 0.59 northward.
+
+Motion over the next 6 hours, with the centre placed between grid points.
+"Toward the donor" is the share of the way to the donor's motion; "the
+donor's own" is the share of what set the donor's motion apart from other
+storms, with the control taken out. 95% ranges in brackets.
+
+| Additions swapped (rest free) | Toward the donor, east | Same, from 3,000 km east | The donor's own, east | Toward the donor, north | Same, from 3,000 km east | The donor's own, north |
+| --- | --- | --- | --- | --- | --- | --- |
+| block 1 | 0.11 | 0.07 | 0.12 (0.03 to 0.22) | 0.13 | 0.08 | -0.02 (-0.18 to 0.12) |
+| blocks 1 and 2 | 0.23 | 0.13 | 0.28 (0.17 to 0.43) | 0.27 | 0.15 | 0.11 (-0.07 to 0.28) |
+| blocks 1 to 3 | 0.46 | 0.18 | 0.55 (0.42 to 0.71) | 0.45 | 0.21 | 0.39 (0.17 to 0.60) |
+| blocks 1 to 4 | 0.65 | 0.29 | 0.72 (0.60 to 0.87) | 0.58 | 0.27 | 0.55 (0.35 to 0.72) |
+| blocks 1 to 4, the fine part | 0.62 | 0.29 | 0.65 (0.55 to 0.79) | 0.59 | 0.26 | 0.59 (0.38 to 0.76) |
+| the fine part, near the centre | 0.55 | 0.26 | 0.55 (0.45 to 0.67) | 0.53 | 0.23 | 0.52 (0.33 to 0.66) |
+| the fine part, away from the centre | 0.11 | 0.07 | 0.10 (0.08 to 0.13) | 0.09 | 0.05 | 0.05 (-0.01 to 0.10) |
+| block 9 | 0.92 | 0.12 | 0.79 (0.51 to 1.14) | 0.91 | 0.14 | 1.10 (0.81 to 1.33) |
+
+What it shows:
+
+- **No one block sets the motion.** It builds up across blocks 1 to 4:
+  0.12, 0.28, 0.55, 0.72 of the donor's own eastward motion, and -0.02,
+  0.11, 0.39, 0.55 northward. Block 3 adds the most (about 0.27 each way),
+  but the ranges of neighbouring rows overlap, and no block adds half of
+  the whole.
+- **It is set at the storm, in the fine part.** The fine part of what
+  blocks 1 to 4 add carries about what the whole does (0.65 against 0.72
+  eastward, 0.59 against 0.55 northward), and what lies within 200 to 400 km of
+  the centre carries nearly all of that (0.55 and 0.52). Away from the
+  centre carries 0.10 eastward and 0.05 northward.
+- **What block 9 writes is the donor's own.** Its additions from elsewhere
+  move the storm 0.12 and 0.14 of the way; the donor's own, 0.92 and 0.91.
+  The same control takes the storm 0.46 of the way to the donor's
+  deepening, but that is the storm being wiped out and not a deepening
+  carried: with the control taken out block 9 still carries 0.91 of the
+  donor's own deepening and 0.89 of its depth.
+- **The finer centre changed little.** Shares by the grid point and by the
+  centre placed between grid points differ by 0.03 at most, and the ranges
+  northward are a little tighter. The coarse measure was not what limited
+  the earlier runs.
+- **Deepening, as a by-product.** Blocks 1 to 4 carry 0.28 (0.07 to 0.47)
+  of the donor's own deepening, all of it in the fine part (0.29), most of
+  it near the centre (0.22, range reaching 0), and none in block 1, blocks
+  1 and 2 or blocks 1 to 3 on their own (0.08, 0.05, 0.16, all ranges
+  reaching 0).
+
+**The rule after step 1, and why I read it against units.** By its letter
+the rule is met: the blocks up to block 3 carry three quarters of what
+blocks 1 to 4 carry (0.55 of 0.72 eastward, 0.39 of 0.55 northward). But
+the rule was badly put. A share that builds up block by block must pass
+half somewhere, so it could only have failed at block 4. What it was
+meant to ask is whether there is a narrow place, and there is not: three
+blocks, each adding some, with some 4,000 units between them. Step 4
+(units) is not worth its cost on this showing.
+
+**What the result does not say.** That the motion sits in the fine part
+near the centre is not evidence that the model moves a storm by what is at
+the storm and not by the winds round it. To move a low is to lower the
+pressure ahead of it and raise it behind, a fine pattern at the centre, and
+that pattern is what these blocks may be building toward block 9. Blocks 1
+to 4 see only their neighbourhood each, but four of them in a row reach
+further, and how far is not known. So the swaps of additions say where in
+the stream the motion is held, not which weather it was worked out from.
+That is step 2's question, and step 1 leaves it open. It does weaken what I
+expected in one respect: if the surroundings' winds were handed on as a
+broad pattern for later blocks to use, the broad part or the part away
+from the centre would carry something, and they carry almost nothing.
+
+How far to trust it: one 6-hour step; 60 pairs whose motions are not far
+apart (131 km eastward, 92 km northward, typically); one place standing in
+for "elsewhere"; the fine part's split near and away was not run for each
+block on its own; and "block 3 adds the most" rests on differences between
+rows whose ranges overlap.
+
+**Step 2 as built, 9 December 2026 (not yet run on the model).**
+
+A fifth set of swaps, `weather-round-the-storm`. It swaps the starting
+weather itself, before the model sees it, and nothing inside the model. The
+recipient's step is taken from its own weather with some of it replaced,
+round its centre, by the donor's from round the donor's centre. The windows
+are the ones the earlier swaps use, laid on the weather's own grid: in full
+out to 1,000 km, fading to nothing at 1,500 km; "at the storm" is in full
+within 200 km and gone by 400 km; "round the storm" is the rest.
+
+16 swaps, 34 steps a pair, about 2,000 steps on the 60 first pairs:
+
+- all the weather within reach. If this does not bring the donor's motion
+  across, the motion is set from further out than the swap reaches, or the
+  swap is at fault;
+- the weather at the storm;
+- the weather round the storm, and the same from 3,000 km east of the
+  donor;
+- round the storm one kind of weather at a time, each with the same from
+  3,000 km east: the winds low down (the surface to 850 hPa), at middle
+  heights (700 to 400 hPa) and high up (300 hPa and above); the pressure
+  and heights; the temperature; the moisture.
+
+Two changes from the plan, and why:
+
+- **The weather at the storm has no control.** The plan gave every swap
+  one. But weather from 3,000 km east laid over the centre leaves no storm,
+  so there would be nothing to measure. The same holds for all the weather
+  within reach.
+- **Those two are scored another way.** A storm that only loses what it
+  would have done itself still scores about a half on "share of the way to
+  the donor", which is why the controls are there. Without one, the
+  recipient's change is set against two things together: what set its
+  donor's motion apart from the other donors', and what set its own apart.
+  A storm that takes on its donor's motion scores 1 and 1; one that only
+  loses its own, 0 and 1; one left alone, 0 and 0. This leans on partners'
+  motions being unrelated, which they are on the first pairs (r = -0.04
+  eastward, -0.18 northward). It will not serve for deepening on those
+  pairs, where partners were chosen to be opposite (r = -0.90).
+
+The rule after step 2 reads on these: stop if neither the weather at the
+storm (the donor's share, scored without a control) nor the weather round
+it (with the control taken out) carries more than about 0.2 of what set the
+donor's motion apart.
+
+How a step is measured: the storm's start is found in the swapped weather,
+not the recipient's own, so a storm given its donor's core is followed
+from where that core lies. The donor's centre is laid on the recipient's,
+grid point on grid point.
+
+What is checked on the model before any result is kept: the first storm of
+each call is given back its own weather through the same path, and the run
+stops if its pressure after the step differs by more than 1 Pa. Tested
+here on made-up weather: the donor's weather lands centre on centre, across
+the grid's seam, in the chosen kinds only; at the storm and round it add up
+to all within reach; and the scoring tells a storm that follows its donor
+from one that only loses its own. Not tested here: handing the changed
+weather back to the GPU, which this machine cannot run.
+
+What could mislead, known before it is run:
+
+- Weather swapped in part is out of balance: winds without the pressure
+  that goes with them, a core in surroundings it did not grow in. The model
+  may answer the imbalance and not the weather.
+- Partners are up to 5 degrees of latitude apart, and the weather is laid
+  across point for point, so it arrives at a slightly different latitude.
+- Weather 3,000 km east at the same latitude and season shares some of the
+  broad flow with the donor's surroundings. Taking the control out then
+  takes out some of what truly steers, so the shares round the storm are
+  on the low side.
+- The six kinds are swapped one at a time. If motion needs two of them
+  together, the single swaps will each show little and their sum will fall
+  short of the whole.
+
+**Step 2 tried on two pairs, 9 December 2026.** The first two of the first
+pairs (Bavi 2020 with Chan-hom 2020, Soudelor 2015 with Soulik 2006), 68
+steps, 9.5 minutes of one GPU. A check that it runs, not a result.
+
+- The check on the model passed: a storm given back its own weather through
+  the swap's path stepped to the same pressure.
+- No storm was lost in any of the 68 steps, and each storm's own step
+  matches the motion run exactly.
+- The donor's weather lands where it should. With all the weather within
+  reach swapped, each storm starts as deep as its donor was, to 0.1 hPa
+  (28.6 against 28.7, 31.2 against 31.1). At the storm and round it add up
+  to that (21.0 + 7.6). The centre at the start is on the same grid point
+  in every swap.
+- Only the chosen kinds are swapped. Winds, temperature or moisture swapped
+  round the storm leave its depth at the start as it was, to 0.0 hPa;
+  pressure and heights alone change it by exactly what all the weather
+  round the storm does.
+
+In these four storms, all the weather within reach brings most of the
+donor's eastward motion across for one pair (111 of 122 km, 139 of 122) and
+under half for the other (27 and 29 of 63), and under half of the
+northward motion where that differs (75 and 110 of 249 km). The weather
+round the storm does more of it than the weather at the storm. Weather
+from 3,000 km east moves a storm a good deal on its own (124 km in one
+case), so the controls will matter. Four storms settle none of it.
+
+The trial took about two minutes longer than the motion trial of the same
+size. If that is the swap and not the model's slow start, the full run is
+nearer 2.5 GPU-hours than the 1.6 planned; a call of 15 pairs would then
+take about 45 of the 50 minutes a call is allowed. Each pair is stored as it
+finishes and a run started again skips the pairs already stored, so a call
+cut off would cost minutes, not results.
+
+Whether the GPU was given back after the trial could not be checked from
+here (the login to Sophia had lapsed); it is given back by itself about
+three minutes after a call ends.
+
+**Step 2 run in full, 9 December 2026.** All 16 swaps between the 60 first
+pairs, both ways: 2,040 steps in 86 minutes, about 1.4 GPU-hours. Each call
+of 15 pairs took 21 minutes, well inside the 50 allowed, so the trial's
+extra two minutes were the model's slow start and not the swap.
+
+The checks:
+
+- Each storm's own step matches the motion run exactly (120 steps, largest
+  difference 0.0).
+- The storm was lost in 8 of 2,040 steps, none of them in the two swaps
+  scored without a control, and at most 2 of 120 in any one row. Four are
+  Yagi 2006.
+- With all the weather within reach swapped, every storm starts as deep as
+  its donor was (typically to 0.03 hPa, 0.33 at worst). Winds, temperature
+  or moisture swapped round the storm leave its depth at the start exactly
+  as it was. The centre at the start is on the same grid point in all
+  1,920 swapped steps.
+
+What the swapped weather does to the motion over the next 6 hours, with the
+centre placed between grid points (on grid points the shares differ by 0.04
+at most). The first two rows have no control and are scored by how much of
+what set the donor's motion apart the recipient takes on, beside how much
+of its own it loses. The rest are scored with the control taken out.
+
+| Weather swapped | Eastward | 95% range | Northward | 95% range |
+|---|---|---|---|---|
+| All within reach: the donor's taken on | 0.69 | 0.53 to 0.79 | 0.61 | 0.45 to 0.76 |
+| All within reach: its own lost | 0.81 | 0.75 to 0.90 | 0.73 | 0.61 to 0.85 |
+| At the storm: the donor's taken on | 0.35 | 0.27 to 0.42 | 0.23 | 0.13 to 0.34 |
+| At the storm: its own lost | 0.46 | 0.38 to 0.53 | 0.50 | 0.37 to 0.63 |
+| Round the storm, all kinds | 0.25 | 0.13 to 0.40 | 0.37 | 0.19 to 0.54 |
+| Round the storm, the winds low down | 0.02 | -0.03 to 0.08 | 0.09 | 0.02 to 0.17 |
+| Round the storm, the winds at middle heights | 0.10 | 0.03 to 0.17 | 0.18 | 0.08 to 0.27 |
+| Round the storm, the winds high up | 0.00 | -0.03 to 0.05 | 0.07 | -0.01 to 0.14 |
+| Round the storm, the pressure and heights | -0.06 | -0.12 to 0.01 | 0.01 | -0.15 to 0.15 |
+| Round the storm, the temperature | 0.00 | -0.04 to 0.02 | 0.05 | 0.01 to 0.08 |
+| Round the storm, the moisture | 0.02 | -0.01 to 0.05 | 0.01 | -0.01 to 0.04 |
+
+What it says:
+
+- The weather within 1,000 km at the start carries about two thirds of
+  what sets one storm's next 6 hours of motion apart from another's (0.69
+  eastward, 0.61 northward), and a storm given it loses about three
+  quarters of its own. The rest is not in this weather: it is further out,
+  or in where the storm is (partners sit up to 5 degrees of latitude
+  apart), or lost to weather that no longer fits together at the join.
+- The weather at the storm and the weather round it each carry a part, and
+  the parts add up to the whole: 0.35 and 0.25 eastward against 0.69, 0.23
+  and 0.37 northward against 0.61. Neither is most of it.
+- Of the kinds of weather round the storm, the winds at middle heights
+  carry the most, and it is not much: 0.10 eastward, 0.18 northward. The
+  pressure and heights swapped without their winds carry nothing, which is
+  what the tropics should give, where pressure settles to the wind and not
+  the wind to pressure. Temperature and moisture carry next to nothing.
+- Northward the six kinds add up to the whole (0.41 against 0.37).
+  Eastward they fall short (0.08 against 0.25). That is what motion
+  needing kinds together would look like, though the ranges are wide enough
+  that it may be chance.
+
+Against the rule for this step: both the weather at the storm and the
+weather round it pass 0.2 in one direction and reach it in the other, so
+the study goes on to step 3.
+
+Against what I expected: I said the surroundings' winds at middle heights
+would set most of the motion. They are the largest single kind, and that
+is all. As much of the motion comes from the weather within 200 to 400 km
+of the centre as from everything out to 1,000 km. This fits step 1, which
+found the model holds a storm's motion in fine structure at the storm.
+
+How far to trust it:
+
+- "The weather at the storm" is not only the storm's own shape. It is also
+  the broad flow where it passes over the storm, and this swap cannot tell
+  the two apart. The usual estimate of steering also averages the wind
+  over the storm, so this result does not yet say the model steers a storm
+  differently from the usual estimate.
+- The control still shares broad flow with the donor's surroundings: with
+  weather from 3,000 km east a storm goes 0.23 (eastward) and 0.31
+  (northward) of the way to its donor's motion. Taking that out takes out
+  some true steering, so the shares round the storm are low if anything.
+- Weather from elsewhere put round a storm is a rough thing to do to it:
+  it changes the storm's deepening over the step by 22 hPa typically,
+  against 9 hPa for the donor's weather. The motion is disturbed about
+  equally by both (66 and 56 km typically), so the controlled shares for
+  motion stand, but nothing should be read from this set about deepening.
+- One 6-hour step, 60 pairs of like storms, ERA5's storms.
+
+What it changes in step 3: the test outside the model should not be one
+steering estimate against the usual one. It should ask how well a real
+storm's motion is told by the wind near it (within about 400 km) against
+the wind further out (to 1,000 km), layer by layer, since that is the split
+the model's own motion shows. Whether the weather at the storm matters
+through the storm's shape or through the flow across it needs one more
+small set of swaps (the same weather at the storm, its average swapped
+apart from what is left), and is not needed before step 3.
+
+**Step 3 built and run, 9 December 2026.** It needed no cluster. The
+recordings gathered for stage 2 already hold each storm's starting weather
+averaged by distance from the storm, and the storm-states hold what the real
+storm went on to do, so the test is a new report run here in a minute
+(`fcn3_interp/steering_report.py`, estimates in `fcn3_interp/steering.py`).
+
+What is tested: 457 tropical storm-states, each estimate fitted on the 294
+usable ones from 2005 to 2015 and scored on 157 from 2017 to 2021 (99
+storms). An estimate is the wind's eastward and northward parts averaged
+over one ring round the storm (within 200 km, 200 to 500 km, 500 to 1,000
+km) and over some heights: the usual estimate's 850 to 300 hPa, or one layer
+(low, middle, high, split as in step 2). Each is scored alone and with the
+storm's motion over the past 12 hours. The figure is the share of the
+spread in the real storm's motion that is told on the test storms.
+
+| Told by | East, 6 h | North, 6 h | East, 24 h | North, 24 h |
+|---|---|---|---|---|
+| The storm's motion over the past 12 hours | 0.89 | 0.75 | 0.80 | 0.58 |
+| The usual estimate (850 to 300 hPa, 200 to 1,000 km out) | 0.88 | 0.75 | 0.88 | 0.66 |
+| The same winds within 200 km | 0.72 | 0.60 | 0.68 | 0.54 |
+| The same winds 200 to 500 km out | 0.88 | 0.77 | 0.85 | 0.68 |
+| The same winds 500 to 1,000 km out | 0.80 | 0.62 | 0.84 | 0.57 |
+| The winds at middle heights 200 to 500 km out | 0.86 | 0.73 | 0.83 | 0.64 |
+| Every layer at every distance, together | 0.89 | 0.80 | 0.87 | 0.71 |
+| The model's own storm over its 6-hour step | 0.88 | 0.61 | 0.83 | 0.59 |
+| The usual estimate with past motion | 0.92 | 0.83 | 0.88 | 0.70 |
+| Every layer at every distance with past motion | 0.92 | 0.85 | 0.88 | 0.72 |
+| The model's own storm with past motion | 0.93 | 0.81 | 0.86 | 0.67 |
+
+What it says:
+
+- Nothing beats the usual estimate. The wind 200 to 500 km out does as well
+  as it (0.00 eastward, +0.02 northward at 6 hours, ranges either side of
+  nought). The wind within 200 km does worse (-0.16, -0.15) and so does the
+  wind 500 to 1,000 km out (-0.08, -0.12).
+- The winds at middle heights carry nearly all of it. The low and the high
+  winds alone tell half as much or less.
+- Letting every layer at every distance count for itself gains a little
+  northward (+0.06, range 0.02 to 0.10, at 6 hours; +0.04, -0.00 to 0.10,
+  at 24) and nothing eastward. Once the storm's past motion is known the
+  gain is +0.02 with a range either side of nought. That is one of eight
+  such comparisons, so it may be chance, and forecasters already hold that
+  the best layer varies from storm to storm.
+- The model's own storm tells the real storm's next 6 hours no better than
+  the usual estimate fitted to past storms: the same eastward, worse
+  northward (-0.13, range -0.28 to -0.03), and no different once past
+  motion is known.
+- The model's own motion is told as well by the usual estimate (0.82
+  eastward, 0.54 northward) as by every layer at every distance together
+  (0.83, 0.55).
+
+Against what I expected: this is what I expected. The model moves a storm
+by the winds at middle heights round it, as forecasters do, and nothing
+found in steps 1 and 2 gives a better estimate of a real storm's motion
+than the one already in use.
+
+How step 2 and step 3 fit together: step 2 found the weather at the storm
+carries as much of the model's motion as the weather round it. Step 3 finds
+the wind within 200 km tells real motion worse than the wind further out.
+They do not conflict. In real weather the wind at a storm and the wind
+round it go together, so either tells most of the motion; only a swap pulls
+them apart. And the wind within 200 km of the track's centre, in ERA5, has
+some of the storm's own wind left in it wherever ERA5 puts the storm off
+the track (32 km typically, 72 km for one storm in ten), which blurs it.
+
+How far to trust it:
+
+- 157 test storm-states from 99 storms. A difference in share of about
+  0.05 can be seen; a smaller one cannot.
+- The fits are weighted sums. Stage 2 found that fits that may bend did no
+  better on motion.
+- The model's own motion is measured on grid points 25 km apart, from
+  ERA5's centre and not the track's, over one step. That is a coarse
+  measure beside a typical northward motion of 50 km, and it is not a test
+  of the model's forecasts of track, which are judged over days.
+- The years 2022 to 2024 are still unopened. There is nothing here worth
+  spending them on.
+
+Where this leaves motion: the model's handling of a storm's next 6 hours
+of motion is found (built up over blocks 1 to 4, held in fine structure at
+the storm, written by block 9, worked out from the weather within 1,000 km
+and most from the winds at middle heights) and it holds nothing that can be
+taken out and used in place of what forecasters have. The work on motion
+stops here (decided 9 December 2026). If the model has learned something about track that
+forecasters lack, it is more likely in how it carries the broad flow
+forward over days than in how it moves a storm in one step, and that is a
+different study from this one.
+
 ## 6. What could mislead
 
 - **Reading the storm's strength, not its future.** A strong storm looks

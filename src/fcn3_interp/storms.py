@@ -138,6 +138,29 @@ def nearest_low(pressure: np.ndarray, lats: np.ndarray, lons: np.ndarray, near: 
     return Fix(float(lats[row]), float(lons[column]), float(pressure[row, column]))
 
 
+def _past_the_lowest_point(before: float, lowest: float, after: float) -> float:
+    """How far past its lowest grid point, in grid steps, a curve through it and the points either side bottoms out."""
+    bend = before - 2.0 * lowest + after
+    return float(np.clip(0.5 * (before - after) / bend, -0.5, 0.5)) if bend > 0 else 0.0
+
+
+def between_grid_points(pressure: np.ndarray, lats: np.ndarray, lons: np.ndarray, centre: Fix) -> tuple[float, float]:
+    """A low's centre (lat, lon) placed finer than the grid it was found on.
+
+    The grid point of lowest pressure moves a whole grid step at a time. A
+    curve through it and its neighbours bottoms out between them, and follows
+    a storm that moves less than that.
+    """
+    row = int(np.abs(lats - centre.lat).argmin())
+    column = int(np.abs(degrees_east_of(lons, centre.lon)).argmin())
+    south = _past_the_lowest_point(pressure[row - 1, column], pressure[row, column], pressure[row + 1, column])
+    east = _past_the_lowest_point(pressure[row, column - 1], pressure[row, column], pressure[row, column + 1])
+    return (
+        centre.lat + south * float(lats[row + 1] - lats[row]),
+        centre.lon + east * float(degrees_east_of(lons[column + 1], lons[column])),
+    )
+
+
 def follow(sea_level_pressure: xr.DataArray, start: np.datetime64, lat: float, lon: float, within_km: float) -> Track:
     """Follow a storm from where it is at the start.
 

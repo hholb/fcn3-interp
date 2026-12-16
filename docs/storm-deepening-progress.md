@@ -275,10 +275,57 @@ GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py crux_repo
   and what it carries is fine structure at the storm, not the wide
   surroundings. Motion is carried by blocks 1 to 4 and 6 to 8.
 - Stage 4 is planned in [storm-signals.md](storm-signals.md) and its first
-  step is built and tested here, not yet run on the model: the fine part of
-  what block 5 adds, swapped near the centre and away from it, each with its
-  control, on the 60 pairs and on the same storms paired again at random.
+  step is run (7 December): the fine part of what block 5 adds, swapped near
+  the centre and away from it, each with its control, on the 60 pairs and on
+  the same storms paired again at random. All of its bearing on deepening is
+  near the centre. With the control taken out a recipient takes on 0.19
+  (first pairs) and 0.31 (paired again) of what set its donor's deepening
+  apart. That is on the line of the rule for stopping work on block 5, so
+  it stops there (decided 7 December).
+- Motion is taken up in its place and planned in
+  [storm-signals.md](storm-signals.md): measure motion more finely, narrow
+  where blocks 1 to 4 set it, find what in the weather sets it, and test
+  that against real storms. The first two are built and run in full on the
+  60 first pairs (8 December, 2,040 steps, about 1.4 GPU-hours; repeated
+  steps identical to earlier runs, the storm lost in 8 steps). No one block
+  sets the motion: with the control taken out, blocks 1, 1 and 2, 1 to 3
+  and 1 to 4 carry 0.12, 0.28, 0.55 and 0.72 of what set the donor's
+  eastward motion apart (-0.02, 0.11, 0.39, 0.55 northward). It is held in
+  the fine part within 200 to 400 km of the centre (0.55 and 0.52), hardly
+  at all further out (0.10 and 0.05), and what block 9 writes is the
+  donor's own (0.92 of the way to the donor, against 0.12 with additions
+  from elsewhere). Placing the centre between grid points changed the
+  shares by 0.03 at most. This says where the motion is held, not which
+  weather it is worked out from; that is the third step. Finding units in
+  blocks 1 to 4 is set aside: there is no narrow place. The third step is
+  built and run in full on the 60 first pairs (9 December, 2,040 steps,
+  about 1.4 GPU-hours; own steps identical to earlier runs, the storm lost
+  in 8 steps, the donor's weather lands where it should): a fifth set of
+  swaps, `weather-round-the-storm`, that exchanges the starting weather
+  itself between partners, at the storm, round it, and round it one kind of
+  weather at a time. The weather within 1,000 km carries about two thirds
+  of what sets one storm's next 6 hours of motion apart from another's
+  (0.69 eastward, 0.61 northward). The weather within 200 to 400 km of the
+  centre and the weather round it each carry a part (0.35 and 0.25
+  eastward, 0.23 and 0.37 northward) and the parts add up. Of the kinds of
+  weather round the storm the winds at middle heights carry the most, and
+  only 0.10 and 0.18; pressure and heights without their winds, temperature
+  and moisture carry next to nothing. I had expected the surroundings'
+  middle winds to set most of it; they do not. The swap cannot tell the
+  storm's own shape from the broad flow passing over it. The last step, the
+  test against real storms, is built and run here with no cluster (9
+  December, `steering_report`): on 157 held-out storm-states no wind at any
+  one distance or height tells a real storm's motion better than the usual
+  estimate (850 to 300 hPa, 200 to 1,000 km out). The wind 200 to 500 km
+  out equals it; nearer and further out do worse; every layer at every
+  distance together gains 0.06 northward at 6 hours and nothing once past
+  motion is known. The model's own storm tells real motion no better than
+  the usual estimate. So the model moves a storm much as forecasters reckon
+  it, and the work on motion stops here (decided 9 December). Whether the
+  model carries the broad flow forward over days better than forecasters
+  reckon it is a different study and is not planned.
 - Not built: finding which of block 5's units carry it (stage 4, step 2),
   the test that pushes a storm along a pattern, and the test that changes
   the weather round a storm.
-- Nothing is committed to git.
+- Everything, through the motion steps and their write-up, is committed on
+  the branch `hholb/storm-cluster`.

@@ -5,11 +5,13 @@ and skips what is already there, so it can be run again after an interruption.
 """
 
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 import json
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import xarray as xr
 
 from fcn3_interp.lows import winter_track
 from fcn3_interp.model import era5_fields, load_model, network_of, starting_state
@@ -38,15 +40,27 @@ from fcn3_interp.storm_states import (
     storm_states,
     where_later,
 )
-from fcn3_interp.storms import PA_PER_HPA, Fix, grid_inside, km_between, nearest_low, surroundings
+from fcn3_interp.storms import (
+    PA_PER_HPA,
+    Fix,
+    between_grid_points,
+    grid_inside,
+    km_between,
+    nearest_low,
+    surroundings,
+)
 from fcn3_interp.swapping import (
     OwnStep,
+    as_the_model_takes_it,
+    on_host,
     own_step,
     refuse_unless_as_expected,
+    step_from,
     swapped_step,
     windows_on_the_models_grid,
 )
-from fcn3_interp.swaps import NOTHING_SWAPPED, OWN, SWAP_SETS, Swap
+from fcn3_interp.swaps import NOTHING_SWAPPED, OWN, SWAP_SETS, Swap, windows_for
+from fcn3_interp.weather_swaps import ALL_WITHIN_REACH, WEATHER_SWAP_SETS, WeatherRound, WeatherSwap, weather_given
 
 # How near the reference track's later position ERA5's storm is looked for.
 NEAR_THE_TRACK_KM = 300.0
@@ -89,6 +103,8 @@ _NO_STORM = {
     "model_surroundings_change_hpa": np.nan,
     "model_east_km": np.nan,
     "model_north_km": np.nan,
+    "model_east_finer_km": np.nan,
+    "model_north_finer_km": np.nan,
 }
 
 
@@ -100,6 +116,10 @@ def _centre_and_surroundings(fields, near: Fix, within_km: float) -> tuple[Fix, 
     return centre, surroundings(pressure, lats, lons, centre)
 
 
+def _between_grid_points(fields, centre: Fix) -> tuple[float, float]:
+    return between_grid_points(fields.sel(variable="msl").values, fields.lat.values, fields.lon.values, centre)
+
+
 def storm_through_the_step(before, after, state: StormState) -> dict[str, float]:
     """The storm at the start, and what the model's own storm did in the step.
 
@@ -107,7 +127,8 @@ def storm_through_the_step(before, after, state: StormState) -> dict[str, float]
 
     At the start: its depth below its surroundings, and how far its centre is
     from the reference track's position. In the step: how much it deepened,
-    how the pressure of its surroundings changed, and how far it moved. All
+    how the pressure of its surroundings changed, and how far it moved, both
+    by the grid point of lowest pressure and placed finer than the grid. All
     are missing where no storm centre is found before or after the step.
     """
     reach = SEARCH_KM[state.population]
@@ -116,6 +137,7 @@ def storm_through_the_step(before, after, state: StormState) -> dict[str, float]
     if not (start.centred and end.centred):
         return dict(_NO_STORM)
     east, north = moved_km(start.lat, start.lon, end.lat, end.lon)
+    finer_east, finer_north = moved_km(*_between_grid_points(before, start), *_between_grid_points(after, end))
     depth_before, depth_after = round_before - start.pressure, round_after - end.pressure
     return {
         "depth_hpa": depth_before,
@@ -124,6 +146,8 @@ def storm_through_the_step(before, after, state: StormState) -> dict[str, float]
         "model_surroundings_change_hpa": round_after - round_before,
         "model_east_km": float(east),
         "model_north_km": float(north),
+        "model_east_finer_km": float(finer_east),
+        "model_north_finer_km": float(finer_north),
     }
 
 
@@ -280,23 +304,41 @@ def swap_path(root: Path | str, pair: Sequence[StormState], swaps: str) -> Path:
     return Path(root) / STUDY / "swaps" / one.population / swaps / f"{one.name}--{other.name}.json"
 
 
-def _refuse_unless_its_own_additions_change_nothing(model, network, weather, step: OwnStep) -> None:
-    after = swapped_step(model, network, weather, step, step, OWN)
+@dataclass(frozen=True)
+class _PairReady:
+    """A pair's starting weather, where each storm lies in it, and each storm's own step."""
+
+    model: object
+    network: object
+    weather: dict[str, xr.DataArray]
+    centres: dict[str, tuple[float, float]]
+    steps: dict[str, OwnStep]
+
+
+StormAfter = Callable[[StormState, StormState, object], dict[str, float]]
+
+
+def _refuse_unless_unchanged(after: xr.DataArray, step: OwnStep, given_back: str) -> None:
     largest = float(np.abs(after.values - step.after.values).max())
     if largest > SAME_WITHIN_PA:
         raise RuntimeError(
-            f"Giving {step.state.name} back what its own blocks added changed its sea level pressure by up to "
-            f"{largest:.1f} Pa. The swap does not put additions back where they came from, so its results would mean nothing."
+            f"Giving {step.state.name} back {given_back} changed its sea level pressure by up to {largest:.1f} Pa. "
+            "The swap does not put things back where they came from, so its results would mean nothing."
         )
 
 
-def _own_steps(model, network, weather: dict, pair: Sequence[StormState]) -> dict[str, OwnStep]:
-    """Each storm's step as it is, with windows of one size so that their additions line up."""
+def _most_poleward(centres: dict[str, tuple[float, float]]) -> float:
+    return max(abs(lat) for lat, _ in centres.values())
+
+
+def _made_ready(model, network, pair: Sequence[StormState]) -> _PairReady:
+    """Each storm's step as it is, with windows of one size so that what is swapped lines up."""
+    weather = {state.name: starting_state(model, state.time) for state in pair}
     centres = {
         state.name: lowest_pressure_near(pressure_round_the_storm(weather[state.name], state), state) for state in pair
     }
-    most_poleward = max(abs(lat) for lat, _ in centres.values())
-    return {
+    most_poleward = _most_poleward(centres)
+    steps = {
         state.name: own_step(
             model,
             network,
@@ -306,38 +348,90 @@ def _own_steps(model, network, weather: dict, pair: Sequence[StormState]) -> dic
         )
         for state in pair
     }
+    return _PairReady(model, network, weather, centres, steps)
+
+
+def _with_additions_swapped(ready: _PairReady, checked_first: bool) -> StormAfter:
+    """How a storm's step is taken with blocks adding what they added for its donor."""
+    if checked_first:
+        name, step = next(iter(ready.steps.items()))
+        after = swapped_step(ready.model, ready.network, ready.weather[name], step, step, OWN)
+        _refuse_unless_unchanged(after, step, "what its own blocks added")
+
+    def storm_after(recipient: StormState, donor: StormState, swap: Swap) -> dict[str, float]:
+        took = ready.steps[recipient.name]
+        after = swapped_step(
+            ready.model, ready.network, ready.weather[recipient.name], took, ready.steps[donor.name], swap
+        )
+        return storm_through_the_step(took.before, after, recipient)
+
+    return storm_after
+
+
+def _weather_round(weather: xr.DataArray, centre: tuple[float, float], most_poleward: float) -> WeatherRound:
+    return WeatherRound(
+        fields=on_host(weather),
+        names=tuple(map(str, weather["variable"].values)),
+        windows=windows_for(centre, most_poleward, weather.lat.values, weather.lon.values),
+    )
+
+
+def _with_weather_swapped(ready: _PairReady, checked_first: bool) -> StormAfter:
+    """How a storm's step is taken from weather that is partly its donor's."""
+    round_each = {
+        name: _weather_round(weather, ready.centres[name], _most_poleward(ready.centres))
+        for name, weather in ready.weather.items()
+    }
+
+    def before_and_after(recipient: StormState, donor: StormState, swap: WeatherSwap):
+        given = weather_given(round_each[recipient.name], round_each[donor.name], swap)
+        return step_from(ready.model, as_the_model_takes_it(given, ready.weather[recipient.name]), recipient)
+
+    if checked_first:
+        step = next(iter(ready.steps.values()))
+        _, after = before_and_after(step.state, step.state, ALL_WITHIN_REACH)
+        _refuse_unless_unchanged(after, step, "its own weather")
+
+    def storm_after(recipient: StormState, donor: StormState, swap: WeatherSwap) -> dict[str, float]:
+        return storm_through_the_step(*before_and_after(recipient, donor, swap), recipient)
+
+    return storm_after
 
 
 def swapped_both_ways(
-    model, network, pair: Sequence[StormState], swaps: Sequence[Swap], checked_first: bool = False
+    model,
+    network,
+    pair: Sequence[StormState],
+    swaps: Sequence[Swap] | Sequence[WeatherSwap],
+    swapped: Callable[[_PairReady, bool], StormAfter] = _with_additions_swapped,
+    checked_first: bool = False,
 ) -> list[dict]:
     """What each storm of a pair did in its own step, and with each swap from the other."""
     one, other = pair
-    weather = {state.name: starting_state(model, state.time) for state in pair}
-    steps = _own_steps(model, network, weather, pair)
-    if checked_first:
-        _refuse_unless_its_own_additions_change_nothing(model, network, weather[one.name], steps[one.name])
+    ready = _made_ready(model, network, pair)
+    storm_after = swapped(ready, checked_first)
     named = {"pair": f"{one.name}--{other.name}"}
     rows = [
         {**named, "recipient": name, "donor": None, "swap": NOTHING_SWAPPED}
         | storm_through_the_step(step.before, step.after, step.state)
-        for name, step in steps.items()
+        for name, step in ready.steps.items()
     ]
     for recipient, donor in ((one, other), (other, one)):
-        took, gave = steps[recipient.name], steps[donor.name]
         for swap in swaps:
-            after = swapped_step(model, network, weather[recipient.name], took, gave, swap)
             rows.append(
                 {**named, "recipient": recipient.name, "donor": donor.name, "swap": swap.label}
-                | storm_through_the_step(took.before, after, recipient)
+                | storm_after(recipient, donor, swap)
             )
     return rows
 
 
-def _swaps_called(name: str) -> tuple[Swap, ...]:
-    if name not in SWAP_SETS:
-        raise ValueError(f"No set of swaps is called {name!r}. There are: {', '.join(SWAP_SETS)}")
-    return SWAP_SETS[name]
+def _set_called(name: str) -> tuple[Sequence, Callable[[_PairReady, bool], StormAfter]]:
+    """A set's swaps, and how a storm's step is taken with one of them made."""
+    if name in SWAP_SETS:
+        return SWAP_SETS[name], _with_additions_swapped
+    if name in WEATHER_SWAP_SETS:
+        return WEATHER_SWAP_SETS[name], _with_weather_swapped
+    raise ValueError(f"No set of swaps is called {name!r}. There are: {', '.join((*SWAP_SETS, *WEATHER_SWAP_SETS))}")
 
 
 def _pairs_of_states(pairs: Sequence[Sequence[dict]]) -> list[tuple[StormState, StormState]]:
@@ -349,9 +443,9 @@ def swap_between_storms(
 ) -> int:
     """Make one set of swaps between the storms of each pair, both ways; returns how many pairs were new.
 
-    The first pair is used to check that a storm given back its own additions is unchanged.
+    The first pair is used to check that a storm given back what was its own is unchanged.
     """
-    chosen = _swaps_called(swaps)
+    chosen, swapped = _set_called(swaps)
     pending = [pair for pair in _pairs_of_states(pairs) if not swap_path(root, pair, swaps).exists()]
     if not pending:
         return 0
@@ -359,7 +453,7 @@ def swap_between_storms(
     network = network_of(model)
     refuse_unless_as_expected(network)
     for number, pair in enumerate(pending):
-        rows = swapped_both_ways(model, network, pair, chosen, checked_first=number == 0)
+        rows = swapped_both_ways(model, network, pair, chosen, swapped, checked_first=number == 0)
         path = swap_path(root, pair, swaps)
         path.parent.mkdir(parents=True, exist_ok=True)
         unfinished = path.with_suffix(".unfinished")
