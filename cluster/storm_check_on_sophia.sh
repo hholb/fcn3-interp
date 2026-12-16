@@ -3,13 +3,13 @@
 # another, stopping at the first that fails. Whatever is already stored on Eagle is skipped,
 # so this can be run again after an interruption.
 #
-#   ALCF_PROJECT=<project> cluster/storm_check_on_sophia.sh
+#   ALCF_PROJECT=Garden-Ai cluster/storm_check_on_sophia.sh
 set -euo pipefail
 
 : "${ALCF_PROJECT:?Set ALCF_PROJECT to the allocation to charge}"
 export GROUNDHOG_NO_BOOTSTRAP=1
 
-# The endpoint gives a GPU back about three minutes after its job's work ends. A job submitted
+# The endpoint gives a GPU back once its job has been idle five minutes. A job submitted
 # sooner would run inside the old one and be cut off by what is left of its time limit.
 SECONDS_FOR_THE_GPU_TO_BE_RETURNED=600
 

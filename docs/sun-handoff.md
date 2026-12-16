@@ -47,12 +47,12 @@ on Eagle. The README's [Sun intervention](../README.md#sun-intervention) and
 
 ### Before your first run
 
-1. **Your own Sophia endpoint.** These runs used a personal Globus Compute endpoint on Sophia
-   rather than a facility one, and the one in `cluster_app.py`'s header belongs to the person
-   who wrote this code. Start your own on a
-   Sophia login node with `cluster/sophia-endpoint-template.yaml.j2` as its template, and put its
-   UUID under `[tool.hog.sophia]` in the header of `cluster_app.py`. Run it inside tmux; it dies
-   with its terminal.
+1. **The Sophia endpoint.** `cluster_app.py`'s header uses ALCF's multi-user endpoint on Sophia,
+   so there is nothing to start: each job runs as you and is charged to `ALCF_PROJECT`. ALCF
+   labels it a test queue. If it stops accepting work, start a personal endpoint on a Sophia
+   login node with `cluster/sophia-endpoint-template.yaml.j2` as its template (inside tmux; it
+   dies with its terminal), put its UUID under `[tool.hog.sophia]`, and drop `config_key`, which
+   only ALCF's template reads.
 2. **The torch-harmonics wheel.** `cluster_app.py`'s header installs it from a path on Eagle
    under the original author's folder. Check you can read it, or build your own with
    `cluster/torch_harmonics_wheel.py` and change both paths in the header.
@@ -78,7 +78,8 @@ GROUNDHOG_NO_BOOTSTRAP=1 ALCF_PROJECT=Garden-Ai hog run cluster_app.py crux_sun_
 `sophia_sun` sends one call after another until every forecast is stored. Each call begins
 forecasts for about 30 minutes and returns. These limits are why:
 
-- **Calls must finish within 50 minutes.** The Sophia endpoint ends any task that runs longer.
+- **Calls stay short.** A call that dies loses only its own forecasts, and the harness checks
+  that the next one fits in what is left of the current PBS job.
 - **A stuck job ends itself.** A call that stores nothing for 12 minutes at first, or 10 after
   that (plus the experiment's longest forecast), exits so it does not hold a GPU. A stalled
   call is tried up to three times in all.
@@ -210,7 +211,7 @@ Found in review and not fixed yet:
   `.numpy()`.
 - Recording activations is tight on a 40 GB A100: about 20 GB is free beyond the model. Record
   only the layers you need, and free tensors between starts.
-- `ranking` is the slowest unit measurement and may come near the 50-minute call limit. If it is
-  cut off, run it on fewer starts with `--starts-every 12` (or larger).
+- `ranking` is the slowest unit measurement. If it outruns its job's two-hour walltime, run it on
+  fewer starts with `--starts-every 12` (or larger).
 - The noise seed depends only on the member and `noise_sample`, so every clock in an experiment
   sees the same noise. Keep it that way; comparisons between clocks depend on it.

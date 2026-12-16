@@ -9,11 +9,13 @@
 # scheduler_options = "#PBS -l filesystems=home:eagle"
 #
 # [tool.hog.sophia]
-# endpoint = "8d07224c-ceaa-4b7f-946d-fae3f7423d5b"
+# endpoint = "fad4d968-8c9a-45ce-9fb4-60a9ab90be60"
 # queue = "by-gpu"
-# ngpus = 1
+# select_options = "ngpus=1"
 # walltime = "00:20:00"
 # scheduler_options = "#PBS -l filesystems=home:eagle"
+# # This endpoint ignores ``worker_init``; see cluster_app.py for why ``config_key`` is set.
+# config_key = 'export GROUNDHOG_CACHE_DIR=/lus/eagle/projects/Garden-Ai/$USER/groundhog; export PATH="$PATH:/opt/globus-compute-agent/venv-py313/bin"'
 # ///
 """Find out what a cluster's compute nodes can do before any experiment is moved there.
 
@@ -21,8 +23,7 @@
     ALCF_PROJECT=<project> hog run cluster_probe.py crux
     ALCF_PROJECT=<project> hog run cluster_probe.py crux_era5
 
-Crux is reached through ALCF's own Globus Compute endpoint. Sophia has none, so
-it is reached through an endpoint of your own, started on a Sophia login node:
+Both clusters are reached through ALCF's own Globus Compute endpoints:
 
     ALCF_PROJECT=<project> hog run cluster_probe.py sophia
 """
@@ -84,10 +85,13 @@ def probe(project: str) -> dict:
     """What a compute node has: network reach, storage, processors and GPUs."""
     import platform
     import socket
+    import sys
 
     return {
         "host": socket.gethostname(),
         "python": platform.python_version(),
+        "environment": sys.prefix,
+        "groundhog cache": os.environ.get("GROUNDHOG_CACHE_DIR", "unset"),
         "uv": _said(["uv", "--version"]),
         "processors": os.cpu_count(),
         "gpus": _said(
@@ -185,6 +189,6 @@ def crux_era5():
 
 @hog.harness()
 def sophia():
-    """Probe a Sophia GPU node through your own endpoint there."""
+    """Probe a Sophia GPU node through ALCF's endpoint there."""
     project = _project()
     print("\n".join(_shown(probe.remote(project, endpoint="sophia", user_endpoint_config={"account": project}))))

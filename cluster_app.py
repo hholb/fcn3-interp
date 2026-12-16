@@ -24,11 +24,16 @@
 # worker_init = "export GROUNDHOG_CACHE_DIR=/lus/eagle/projects/Garden-Ai/$USER/groundhog; true"
 #
 # [tool.hog.sophia]
-# endpoint = "8d07224c-ceaa-4b7f-946d-fae3f7423d5b"
+# # ALCF's multi-user endpoint on Sophia: each job runs as whoever sent it, charged to ALCF_PROJECT.
+# endpoint = "fad4d968-8c9a-45ce-9fb4-60a9ab90be60"
 # queue = "by-gpu"
-# ngpus = 1
+# select_options = "ngpus=1"
 # walltime = "01:00:00"
 # scheduler_options = "#PBS -l filesystems=home:eagle"
+# # This endpoint's job template builds its worker_init from ``config_key`` and ignores
+# # ``worker_init``. Setting it keeps groundhog's environment on Eagle, where Crux built it, rather
+# # than rebuilt in each node's /tmp. The PATH part repeats the endpoint's own default.
+# config_key = 'export GROUNDHOG_CACHE_DIR=/lus/eagle/projects/Garden-Ai/$USER/groundhog; export PATH="$PATH:/opt/globus-compute-agent/venv-py313/bin"'
 # ///
 """Run the model on ALCF: the same packages as the Modal image, built once and kept on Eagle.
 
@@ -63,15 +68,15 @@ DOWNLOADS = "/lus/eagle/projects/Garden-Ai/{user}/earth2studio"
 RESULTS = "/lus/eagle/projects/Garden-Ai/{user}/fcn3-results"
 STEPS = 12
 MEMBERS = 8
-# Storms forecast in one call: about half an hour of one GPU at eight members each. The Sophia
-# endpoint ends any call that has not returned in 50 minutes (its ``idle_heartbeats_hard``).
-# Calls that follow each other share one job, so a job's time limit has to cover them all.
+# Storms forecast in one call: about half an hour of one GPU at eight members each. Short calls
+# lose little when one fails and is sent again. Calls that follow each other share one job, so a
+# job's time limit has to cover them all.
 STORMS_PER_CALL = 8
-# Storm-states sent in one call. Recording took about 5 seconds each, well inside the endpoint's
-# 50 minutes; the number is set by what fits in one call's command (see ``_sent``).
+# Storm-states sent in one call. Recording took about 5 seconds each; the number is set by what
+# fits in one call's command (see ``_sent``).
 STATES_PER_CALL = 100
 # Pairs of storms swapped in one call. The larger set of swaps takes about 90 seconds a pair;
-# at twice that a call would still return inside the endpoint's 50 minutes.
+# at twice that a call would still return inside ``LONGEST_CALL_MINUTES``.
 PAIRS_PER_CALL = 15
 # Winters followed in one call when drawing winter storm-states.
 WINTERS_PER_CALL = 3
@@ -79,14 +84,14 @@ WINTERS_PER_CALL = 3
 JOB_MODULES = ("model", "storm_jobs", "signal_jobs")
 SUN_JOB_MODULES = ("sun_jobs",)
 SUN_UNIT_JOB_MODULES = ("sun_unit_jobs",)
-# Minutes of Sun forecasts begun in one call, kept well inside the endpoint's 50 minutes.
+# Minutes of Sun forecasts begun in one call, kept well inside ``LONGEST_CALL_MINUTES``.
 SUN_MINUTES_PER_CALL = 30.0
 # A generous allowance for one model step on a Sophia A100 (measured at 2.06 seconds), so
 # that a long rollout is not taken for a stuck job.
 MINUTES_PER_STEP = 0.05
 # A GPU job that stores nothing for this long is ended, so that one stuck on its node cannot
 # hold a GPU until the time limit. Building the model takes about six minutes and a forecast
-# under one; the endpoint gives the GPU back about three minutes after its job's work ends.
+# under one; the endpoint gives the GPU back once its job has been idle five minutes.
 # Now and then the model takes far longer to build, for a reason not yet found; such a call
 # is ended and sent again.
 MINUTES_TO_FIRST_RESULT = 12.0
@@ -102,7 +107,8 @@ TEMPLATE_BYTES = 11_000
 # Calls sent back to back run in one PBS job and share its time limit. Before a call that might
 # outlast it, the harness waits this long, so the endpoint gives the GPU back and starts a new job.
 SECONDS_FOR_THE_GPU_TO_BE_RETURNED = 600
-# The longest a call can run: the Sophia endpoint ends any task after 50 minutes.
+# The longest any of our calls is expected to run, used to judge whether it fits in the current job.
+# The endpoint itself allows far longer.
 LONGEST_CALL_MINUTES = 50
 STORM_FORECASTS_WALLTIME = "07:00:00"
 WINDOW_STEPS_WALLTIME = "02:00:00"
@@ -803,8 +809,8 @@ def sophia_sun_units(measurement: str = "inside", out: str = "", followed: str =
     """Measure inside the blocks that carry the Sun, on Sophia, and write what was found here.
 
     In order: ``inside``, ``units``, ``switches`` (reads what ``units`` wrote, or ``--followed``), ``ranking``.
-    A call must finish inside the endpoint's 50 minutes; if one is cut off, ``--starts-every 12``
-    (or larger) measures on fewer starts.
+    ``ranking`` is the slowest. If it runs out of time, ``--starts-every 12`` (or larger) measures
+    on fewer starts.
     """
     out = out or _sun_measurement_file(measurement)
     followed = followed or _sun_measurement_file("units")

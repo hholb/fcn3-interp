@@ -196,11 +196,13 @@ by the whole project.
 | `cluster_app.py` | The model's environment and its jobs: fetch on Crux, model check, Sun and storm forecasts on Sophia |
 | `fcn3_interp/storm_jobs.py` | The storm check's fetch, forecast and report steps; shared with `modal_app.py` |
 | `cluster/torch_harmonics_wheel.py` | Compiles torch-harmonics for Sophia in a CPU-only Modal job |
-| `cluster/sophia-endpoint-template.yaml.j2` | Job template for your own Globus Compute endpoint on Sophia |
+| `cluster/sophia-endpoint-template.yaml.j2` | Job template for a personal Globus Compute endpoint on Sophia, if ALCF's is unavailable |
 | `fcn3_interp/model.py` | Loads, feeds and measures the real model; shared with `modal_app.py` |
 
-These runs used a personal Globus Compute endpoint on Sophia, started on a login node with the template
-above. Crux uses ALCF's endpoint. Set `ALCF_PROJECT` to the allocation to charge (`Garden-Ai`), and
+Both clusters use ALCF's Globus Compute endpoints, so there is nothing to start. Each job runs as
+whoever sent it. ALCF labels the Sophia one a test queue; if it goes away, start a personal endpoint on a
+Sophia login node with the template above and put its UUID under `[tool.hog.sophia]` in
+`cluster_app.py`'s header. Set `ALCF_PROJECT` to the allocation to charge (`Garden-Ai`), and
 `GROUNDHOG_NO_BOOTSTRAP=1` so groundhog does not try to build the Linux-only environment on your laptop.
 
 Build the environment once, in a CPU job on Crux (Sophia then finds it on Eagle):
