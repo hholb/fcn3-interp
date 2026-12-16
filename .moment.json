@@ -1,0 +1,17 @@
+{
+  "apiUrl": "https://scientificintelligence.org",
+  "projects": {
+    "fourcastnet-interp": {
+      "id": 210,
+      "title": "FourCastNet3 Interp",
+      "description": "Experiments on what NVIDIA's FourCastNet3 weather model has learned.",
+      "keywords": [
+        "fourcastnet-interp"
+      ],
+      "paths": [
+        "."
+      ]
+    }
+  },
+  "defaultProject": "fourcastnet-interp"
+}
