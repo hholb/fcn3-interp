@@ -15,8 +15,11 @@ Pick work that matches the compute you have.
 | A [Modal](https://modal.com) account | Run any experiment: forecasts run on one 80 GB GPU in your own workspace, and the volumes are created on first use |
 | An ALCF allocation on Sophia | Run the experiments on 40 GB A100s through groundhog. `cluster_app.py` keeps its environment, downloads and results under the `Garden-Ai` project on Eagle; on another allocation, change those paths and rebuild the torch-harmonics wheel with `cluster/torch_harmonics_wheel.py` |
 
-The stored forecasts and measurements from earlier runs are not public yet. Ask in the Moment project
-for a copy rather than regenerating them.
+Results from earlier runs can be analysed without a GPU. The measurements made inside the model are in
+`data/`. Garden-Ai members on ALCF can read the Sun forecasts and storm recordings at
+`/lus/eagle/projects/Garden-Ai/fcn3-interp/results/`, laid out like `results/`, so the analysis commands
+take it as `--results`; copy it elsewhere with Globus from the `alcf#dtn_eagle` collection. The Sun forecasts were
+made on H100s: pair new forecasts with them only if they are made on H100s too.
 
 ## Set up
 

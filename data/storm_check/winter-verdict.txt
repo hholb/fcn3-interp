@@ -1,0 +1,58 @@
+| storm_report | 7f733b2e-5a54-4395-b7aa-fa89a5716cac | success | 2m 40s (exec: 
+winter: 20 deepening and 23 steady cases (5 more have no storm centre in ERA5)
+  ERA5 separates them: 1.00 (bar 0.75) pass
+  forecast for 43 cases, 6 set aside (storm lost or misplaced)
+  the model separates them: 1.00 (bar 0.75) pass
+  median fall in deepening cases: model 25.8 hPa, ERA5 29.2 hPa, share 0.88 (bar 0.5) pass
+  the model shows it: pass
+  single steps follow ERA5's 6-hour change: r = 0.95 over 90 steps (bar 0.5) pass
+  deepening 2022-low-0889-2023021318       ERA5  +43.6 hPa  model  +15.0 hPa,   273 km from ERA5
+  deepening 2021-low-0872-2022020600       ERA5  +56.7 hPa  model  +54.6 hPa,   100 km from ERA5
+  deepening 2022-low-0422-2023010512       ERA5  +46.8 hPa  model  +42.7 hPa,    34 km from ERA5
+  deepening 2021-low-0455-2022010418       no storm centre in ERA5
+  deepening 2023-low-0078-2023120706       no storm centre in ERA5
+  deepening 2021-low-0922-2022021200       ERA5  +31.0 hPa  model  +28.4 hPa,   263 km from ERA5
+  deepening 2021-low-0950-2022021412       ERA5  +30.8 hPa  model  +31.8 hPa,    36 km from ERA5
+  deepening 2021-low-0767-2022012906       ERA5  +25.3 hPa  model  +17.0 hPa,   175 km from ERA5
+  deepening 2023-low-0057-2023120518       no storm centre in ERA5
+  deepening 2021-low-0716-2022012500       ERA5  +31.7 hPa  model  +35.9 hPa,   122 km from ERA5
+  deepening 2021-low-0749-2022012706       ERA5  +27.6 hPa  model  +13.8 hPa,   100 km from ERA5
+  deepening 2022-low-0453-2023010812       ERA5  +29.7 hPa  model  +30.7 hPa,   146 km from ERA5  (set aside)
+  deepening 2022-low-0045-2022120900       ERA5  +23.4 hPa  model  +25.2 hPa,    82 km from ERA5
+  deepening 2022-low-0397-2023010312       ERA5  +24.3 hPa  model  +22.6 hPa,    60 km from ERA5
+  deepening 2023-low-1126-2024022600       ERA5  +22.6 hPa  model  +23.9 hPa,    63 km from ERA5
+  deepening 2023-low-1054-2024021918       ERA5  +38.1 hPa  model  +42.8 hPa,    85 km from ERA5
+  deepening 2021-low-0790-2022013100       ERA5  +25.4 hPa  model  +23.0 hPa,    36 km from ERA5
+  deepening 2021-low-0646-2022011818       no storm centre in ERA5
+  deepening 2023-low-0837-2024020318       ERA5  +21.2 hPa  model  +10.2 hPa,   443 km from ERA5  (set aside)
+  deepening 2021-low-0664-2022012100       ERA5  +22.4 hPa  model  +22.0 hPa,   137 km from ERA5  (set aside)
+  deepening 2021-low-0045-2021120518       ERA5  +33.9 hPa  model  +28.0 hPa,    72 km from ERA5
+  deepening 2021-low-0121-2021120918       ERA5  +26.0 hPa  model  +26.4 hPa,    62 km from ERA5
+  deepening 2022-low-1023-2023022512       ERA5  +23.6 hPa  model  +21.5 hPa,    59 km from ERA5
+  deepening 2023-low-0451-2024010500       ERA5  +22.1 hPa  model  +21.4 hPa,   165 km from ERA5  (set aside)
+  steady    2023-low-1031-2024021718       ERA5   +2.5 hPa  model   +2.5 hPa,   216 km from ERA5
+  steady    2022-low-0392-2023010300       ERA5  -10.0 hPa  model   -4.6 hPa,    32 km from ERA5
+  steady    2022-low-0231-2022121818       ERA5   +2.0 hPa  model   +1.5 hPa,    75 km from ERA5
+  steady    2023-low-0868-2024020418       ERA5   -5.4 hPa  model   -5.6 hPa,    68 km from ERA5
+  steady    2022-low-0890-2023021400       ERA5   -4.3 hPa  model   -2.0 hPa,   203 km from ERA5
+  steady    2022-low-0243-2022122006       ERA5   -1.1 hPa  model   +2.5 hPa,   136 km from ERA5
+  steady    2022-low-0122-2022121112       ERA5   -3.0 hPa  model   -0.9 hPa,  1722 km from ERA5  (set aside)
+  steady    2023-low-1104-2024022412       ERA5   -7.1 hPa  model   -6.9 hPa,    41 km from ERA5
+  steady    2022-low-1011-2023022412       no storm centre in ERA5
+  steady    2021-low-0049-2021120412       ERA5  -10.0 hPa  model  -11.9 hPa,    45 km from ERA5
+  steady    2023-low-0065-2023120706       ERA5   +3.9 hPa  model   +1.9 hPa,    72 km from ERA5
+  steady    2021-low-0975-2022021618       ERA5   +4.9 hPa  model   -0.9 hPa,    55 km from ERA5
+  steady    2023-low-0835-2024020118       ERA5   +0.9 hPa  model   +3.4 hPa,   167 km from ERA5
+  steady    2023-low-0362-2023122712       ERA5   +1.1 hPa  model   +4.0 hPa,    69 km from ERA5
+  steady    2021-low-0382-2021123012       ERA5   +6.9 hPa  model   +2.8 hPa,  1058 km from ERA5  (set aside)
+  steady    2022-low-0336-2022122912       ERA5   +0.3 hPa  model   +0.7 hPa,    38 km from ERA5
+  steady    2021-low-0781-2022012918       ERA5   +0.3 hPa  model   +6.5 hPa,    79 km from ERA5
+  steady    2023-low-0620-2024011700       ERA5   +2.1 hPa  model   +2.0 hPa,    55 km from ERA5
+  steady    2021-low-0199-2021121800       ERA5   +3.5 hPa  model   +1.6 hPa,    58 km from ERA5
+  steady    2021-low-0690-2022012306       ERA5   -2.1 hPa  model   -0.5 hPa,   211 km from ERA5
+  steady    2021-low-0586-2022011412       ERA5   -2.7 hPa  model   -1.7 hPa,    60 km from ERA5
+  steady    2022-low-0133-2022121300       ERA5   -2.0 hPa  model   -2.4 hPa,    39 km from ERA5
+  steady    2023-low-0989-2024021412       ERA5   -0.2 hPa  model   +0.2 hPa,   101 km from ERA5
+  steady    2022-low-0960-2023022000       ERA5   +5.9 hPa  model   +7.6 hPa,   130 km from ERA5
+
+

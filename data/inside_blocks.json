@@ -1,0 +1,161 @@
+{
+  "sun_moved_hours": 3,
+  "forecast_starts": 32,
+  "internal_grid": [
+    360,
+    720
+  ],
+  "sun_encoding_explained_by_dipole": 0.9595949677013765,
+  "blocks": {
+    "0": {
+      "before_nonlinearity": {
+        "explained": {
+          "dipole": 0.9888099520266852,
+          "daylight": 0.763306208799745,
+          "daylight_on_land": 0.20571503035035915,
+          "all": 0.9888339888147971
+        },
+        "best_family_shares": {
+          "dipole": 1.0,
+          "daylight": 0.0,
+          "daylight_on_land": 0.0
+        },
+        "night_share": 0.057316211377722845,
+        "channels": 1354,
+        "channels_involved": 7.422850735682022
+      },
+      "after_nonlinearity": {
+        "explained": {
+          "dipole": 0.19146174525536266,
+          "daylight": 0.4508914262858185,
+          "daylight_on_land": 0.14195944615711478,
+          "all": 0.5350538978802928
+        },
+        "best_family_shares": {
+          "dipole": 0.07984152711659825,
+          "daylight": 0.8298243680548562,
+          "daylight_on_land": 0.09033410482854554
+        },
+        "night_share": 0.024971050681325595,
+        "channels": 1354,
+        "channels_involved": 3.455683828952201
+      },
+      "written": {
+        "explained": {
+          "dipole": 0.0658022023007949,
+          "daylight": 0.2378882273855422,
+          "daylight_on_land": 0.1542940746362115,
+          "all": 0.41046462745184087
+        },
+        "best_family_shares": {
+          "dipole": 0.05785936389728494,
+          "daylight": 0.6723185379752805,
+          "daylight_on_land": 0.2698220981274346
+        },
+        "night_share": 0.047107623490109635,
+        "channels": 641,
+        "channels_involved": 189.81627421040102
+      }
+    },
+    "4": {
+      "before_nonlinearity": {
+        "explained": {
+          "dipole": 0.98924406377422,
+          "daylight": 0.7822661710346221,
+          "daylight_on_land": 0.2119165234216221,
+          "all": 0.9892757226725292
+        },
+        "best_family_shares": {
+          "dipole": 1.0,
+          "daylight": 0.0,
+          "daylight_on_land": 0.0
+        },
+        "night_share": 0.053591954085556004,
+        "channels": 1354,
+        "channels_involved": 6.089477431440086
+      },
+      "after_nonlinearity": {
+        "explained": {
+          "dipole": 0.3291842599654093,
+          "daylight": 0.6306416076592716,
+          "daylight_on_land": 0.20769913696729225,
+          "all": 0.7415198428393582
+        },
+        "best_family_shares": {
+          "dipole": 0.1855153563222869,
+          "daylight": 0.7211134004771008,
+          "daylight_on_land": 0.09337124320061223
+        },
+        "night_share": 0.015016002823545361,
+        "channels": 1354,
+        "channels_involved": 2.994945112547266
+      },
+      "written": {
+        "explained": {
+          "dipole": 0.1287654751018456,
+          "daylight": 0.26827849479785665,
+          "daylight_on_land": 0.19138468860411859,
+          "all": 0.5361313807601809
+        },
+        "best_family_shares": {
+          "dipole": 0.13722247129464485,
+          "daylight": 0.531181685282026,
+          "daylight_on_land": 0.3315958434233291
+        },
+        "night_share": 0.03307005197820836,
+        "channels": 641,
+        "channels_involved": 247.9820994265457
+      }
+    },
+    "5": {
+      "before_nonlinearity": {
+        "explained": {
+          "dipole": 0.975457519185998,
+          "daylight": 0.8075027216757048,
+          "daylight_on_land": 0.22452503873975554,
+          "all": 0.9755368716836772
+        },
+        "best_family_shares": {
+          "dipole": 1.0,
+          "daylight": 0.0,
+          "daylight_on_land": 0.0
+        },
+        "night_share": 0.03618269286133492,
+        "channels": 1354,
+        "channels_involved": 95.02629109551152
+      },
+      "after_nonlinearity": {
+        "explained": {
+          "dipole": 0.20235069373348513,
+          "daylight": 0.20444221311546554,
+          "daylight_on_land": 0.3019081227752888,
+          "all": 0.46524805771860633
+        },
+        "best_family_shares": {
+          "dipole": 0.2791959570010107,
+          "daylight": 0.1203366553205021,
+          "daylight_on_land": 0.6004673876784873
+        },
+        "night_share": 0.03249339539135417,
+        "channels": 1354,
+        "channels_involved": 51.410062952429804
+      },
+      "written": {
+        "explained": {
+          "dipole": 0.07215993528091663,
+          "daylight": 0.0695408128496272,
+          "daylight_on_land": 0.1282584176753683,
+          "all": 0.1988345333238385
+        },
+        "best_family_shares": {
+          "dipole": 0.2467100503925023,
+          "daylight": 0.07726346899398012,
+          "daylight_on_land": 0.6760264806135176
+        },
+        "night_share": 0.034040878545392006,
+        "channels": 641,
+        "channels_involved": 64.09463177281779
+      }
+    }
+  }
+}
