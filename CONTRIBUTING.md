@@ -34,6 +34,11 @@ uv run pytest
 The tests run the whole pipeline on toy models with known answers and need no GPU. Use `uv` for
 everything; never install into the system Python.
 
+Agent instructions live in `CLAUDE.md`; `AGENTS.md` is a symlink to it so every agent reads the same
+rules. Setting up the Moment CLI writes its own `AGENTS.md`. If that blocks a pull, delete the
+untracked file, since `CLAUDE.md` already holds Moment's block. If Moment later replaces the link
+with a copy (`git status` shows `AGENTS.md` as a type change), restore it with `git checkout AGENTS.md`.
+
 ## Doing science here
 
 - Readings from inside the model count only if they beat the model's own forecast and the known
